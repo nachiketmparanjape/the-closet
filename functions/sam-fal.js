@@ -39,8 +39,22 @@
 
 const { codedError } = require("./errors");
 
-const FAL_QUEUE = "https://queue.fal.run/fal-ai/sam-3/image";
+const MODEL = "fal-ai/sam-3/image";
+const FAL_QUEUE = "https://queue.fal.run/" + MODEL;
 const FAL_STORAGE_INITIATE = "https://rest.alpha.fal.ai/storage/upload/initiate";
+
+// OBS-3b: report one fal call through the caller's tracker hook
+// (usage.js createAiTracker) — the same shape as reportUsage in
+// describe.js. No-op when no hook was passed — instrumentation is
+// always optional for callers and tests.
+function reportUsage(hooks, startMs) {
+  if (!hooks || typeof hooks.onUsage !== "function") return;
+  hooks.onUsage({
+    provider: "fal",
+    model: MODEL,
+    latencyMs: Date.now() - startMs,
+  });
+}
 
 // Upload the input bytes to fal's own storage and return the
 // file URL. This is fal's designed path for model inputs —
@@ -107,7 +121,7 @@ function convertBox(box) {
 // never reconstructed by hand (a hand-built
 // .../requests/{id}/status 405'd live on 2026-10-29 while the
 // submit on the same host succeeded). Never waits.
-async function createFalSegmentation({ apiKey, imageBuffer, filename, prompt, fetchImpl }) {
+async function createFalSegmentation({ apiKey, imageBuffer, filename, prompt, fetchImpl, hooks }) {
   const doFetch = fetchImpl || fetch;
   if (!apiKey) {
     throw codedError("SAM_NOT_CONFIGURED", "FAL_API_KEY is not set");
@@ -121,6 +135,7 @@ async function createFalSegmentation({ apiKey, imageBuffer, filename, prompt, fe
     filename,
     fetchImpl,
   });
+  const callStart = Date.now();
   let res;
   try {
     res = await doFetch(FAL_QUEUE, {
@@ -150,6 +165,7 @@ async function createFalSegmentation({ apiKey, imageBuffer, filename, prompt, fe
       "fal submit status " + res.status + ": " + JSON.stringify(j).slice(0, 300)
     );
   }
+  reportUsage(hooks, callStart);
   return {
     predictionId: j.request_id,
     status: "processing",
@@ -240,6 +256,7 @@ async function fetchMaskBuffer({ url, fetchImpl }) {
 
 module.exports = {
   FAL_QUEUE,
+  MODEL,
   convertBox,
   createFalSegmentation,
   getFalSegmentation,

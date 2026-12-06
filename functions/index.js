@@ -614,6 +614,7 @@ exports.retryOutfitGarment = onCall(
         db: getFirestore(),
         bucket: getStorage().bucket(),
         apiKey: process.env.REPLICATE_API_TOKEN || null,
+        hooks: aiTracker.hooks,
       });
       await flushAiUsage(recordUsage, usageBase, aiTracker.calls, { ok: true });
       return finish("retryOutfitGarment", correlationId, uid, start, result);
@@ -1000,6 +1001,7 @@ exports.standardizeItem = onCall(
       try {
         result = await runStandardizationPipeline({
           db, bucket, uid, itemId, item, falApiKey, feedback, force,
+          hooks: aiTracker.hooks,
         });
       } catch (pipeErr) {
         await itemRef.update({

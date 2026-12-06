@@ -177,6 +177,55 @@ describe("Replicate calls (stub fetch)", () => {
     assert.strictEqual(r.status, "succeeded");
     assert.deepStrictEqual(r.output, { pred_scores: [0.9] });
   });
+  test("OBS-3b: a successful create reports one usage record through hooks", async () => {
+    const stub = async (url, init) => {
+      if (url.endsWith("/models/yodagg/sam3-image-seg")) {
+        return { ok: true, json: async () => ({ latest_version: { id: "abc123" } }) };
+      }
+      return { ok: true, json: async () => ({ id: "pred1", status: "starting" }) };
+    };
+    const calls = [];
+    const hooks = { onUsage: (u) => calls.push(u) };
+    const r = await createSegmentation({
+      apiKey: "k",
+      imageUrl: "https://x/file",
+      prompt: "black jacket",
+      fetchImpl: stub,
+      sleep: () => Promise.resolve(),
+      hooks,
+    });
+    assert.strictEqual(r.predictionId, "pred1");
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].provider, "replicate");
+    assert.strictEqual(calls[0].model, "yodagg/sam3-image-seg");
+    // The prediction is still running: no predict time yet, so the
+    // event prices as null (an honest gap, per pricing.js).
+    assert.strictEqual(calls[0].predictSeconds, null);
+    assert.strictEqual(typeof calls[0].latencyMs, "number");
+  });
+  test("OBS-3b: predict time rides along when the create already finished the run", async () => {
+    const stub = async (url, init) => {
+      if (url.endsWith("/models/yodagg/sam3-image-seg")) {
+        return { ok: true, json: async () => ({ latest_version: { id: "abc123" } }) };
+      }
+      return {
+        ok: true,
+        json: async () => ({ id: "pred9", status: "succeeded", metrics: { predict_time: 4.5 } }),
+      };
+    };
+    const calls = [];
+    const hooks = { onUsage: (u) => calls.push(u) };
+    await createSegmentation({
+      apiKey: "k",
+      imageUrl: "https://x/file",
+      prompt: "tee",
+      fetchImpl: stub,
+      sleep: () => Promise.resolve(),
+      hooks,
+    });
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].predictSeconds, 4.5);
+  });
   test("upload returns the serving URL, throws without one", async () => {
     const okStub = async () => ({
       ok: true,

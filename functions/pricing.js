@@ -19,8 +19,17 @@
 //   studio research note (verified 2026-10-21). The deployment's
 //   hardware class gets confirmed at the first live call — if it
 //   is not T4, this rate and PRICING_VERSION change together.
+// - fal (flat per call, 2026-12-06):
+//   - fal-ai/sam-3/image: $0.005 per request, read from fal's own
+//     model page (fal.ai/models/fal-ai/sam-3/image/llms.txt).
+//   - fal-ai/flux-kontext/dev: $0.025 per megapixel, same source.
+//     The table prices one call at $0.025 — the ~1MP garment
+//     input the pipeline sends. A larger input bills higher
+//     (fal rounds up per megapixel), so this estimate runs low
+//     on multi-megapixel inputs; the raw event carries no
+//     megapixel count to re-price from.
 
-const PRICING_VERSION = "2026-10-23.v1";
+const PRICING_VERSION = "2026-12-06.v2";
 
 const VERTEX_USD_PER_1M = {
   "gemini-3.5-flash": { input: 1.5, output: 9.0 },
@@ -28,6 +37,11 @@ const VERTEX_USD_PER_1M = {
 
 const REPLICATE_USD_PER_SECOND = {
   "sprited/birefnet": 0.000225,
+};
+
+const FAL_USD_PER_CALL = {
+  "fal-ai/sam-3/image": 0.005,
+  "fal-ai/flux-kontext/dev": 0.025,
 };
 
 // fields: { provider, model, tokensIn, tokensOut, tokensThinking,
@@ -48,6 +62,11 @@ function priceEvent(fields) {
     if (rate == null || secs === null) return null;
     return secs * rate;
   }
+  if (fields.provider === "fal") {
+    const rate = FAL_USD_PER_CALL[fields.model];
+    if (rate == null) return null;
+    return rate;
+  }
   return null;
 }
 
@@ -55,4 +74,4 @@ function num(v) {
   return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
 }
 
-module.exports = { priceEvent, PRICING_VERSION, VERTEX_USD_PER_1M, REPLICATE_USD_PER_SECOND };
+module.exports = { priceEvent, PRICING_VERSION, VERTEX_USD_PER_1M, REPLICATE_USD_PER_SECOND, FAL_USD_PER_CALL };

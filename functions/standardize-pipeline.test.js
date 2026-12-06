@@ -159,6 +159,29 @@ describe("PC-94: diffusion input is the cutout", function () {
     assert.equal(db.txUpdates[0]["standardization.status"], "pending_review");
   });
 
+  it("OBS-3b: one full run reports two usage records — FLUX, then SAM", async function () {
+    const cutoutBytes = await garmentCutout(BURGUNDY);
+    const originalBytes = await garmentOnRoom(BURGUNDY);
+    const fluxOutput = await garmentOnWhite(BURGUNDY);
+    const maskBytes = await maskPng();
+    const { fetch } = makeFetch({ fluxOutput, cutoutBytes, originalBytes, maskBytes });
+    global.fetch = fetch;
+    const db = fakeDb();
+    const bucket = fakeBucket();
+    const calls = [];
+    const hooks = { onUsage: (u) => calls.push(u) };
+    const res = await runStandardizationPipeline({
+      db, bucket, uid: "u1", itemId: "it1", item: itemWithRender(), falApiKey: "fake-key",
+      hooks,
+    });
+    assert.equal(res.pendingReview, true);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].provider, "fal");
+    assert.equal(calls[0].model, "fal-ai/flux-kontext/dev");
+    assert.equal(calls[1].provider, "fal");
+    assert.equal(calls[1].model, "fal-ai/sam-3/image");
+  });
+
   it("falls back to the original photo when no passed render exists", async function () {
     const cutoutBytes = await garmentCutout(BURGUNDY);
     const originalBytes = await garmentOnRoom(BURGUNDY);

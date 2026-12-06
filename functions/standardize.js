@@ -16,6 +16,20 @@ const STANDARDIZATION_COST_PER_RUN = 0.03; // USD: FLUX $0.025 + SAM 3 cutout $0
 const MAX_ATTEMPTS = 3;
 const DELTA_E_THRESHOLD = 15; // Color fidelity gate
 const EXPENSE_WARNING_THRESHOLD = 10; // Refreshes before warning
+const FLUX_MODEL = "fal-ai/flux-kontext/dev";
+
+// OBS-3b: report one fal call through the caller's tracker hook
+// (usage.js createAiTracker) — the same shape as reportUsage in
+// describe.js. No-op when no hook was passed — instrumentation is
+// always optional for callers and tests.
+function reportUsage(hooks, startMs) {
+  if (!hooks || typeof hooks.onUsage !== "function") return;
+  hooks.onUsage({
+    provider: "fal",
+    model: FLUX_MODEL,
+    latencyMs: Date.now() - startMs,
+  });
+}
 
 const FLUX_PROMPT = 'Transform this garment photo into a professional e-commerce product photograph: complete whole garment with proper standardized shape, centered on a pure white background, front-facing, even studio lighting. Preserve the EXACT colors, patterns, prints, graphics, and construction details exactly as shown. Do not redesign the garment. Do not add text, logos, labels, or tags. CRITICAL: Copy any graphic print, logo, or pattern EXACTLY as shown in the input image, pixel-for-pixel. Do NOT redraw, reinterpret, "correct", or redesign the graphic — even if it appears upside down, sideways, faded, or unusual. If the graphic is upside down in the input, keep it upside down. Never invent a new graphic.';
 
@@ -224,7 +238,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 30000) {
  * @param {object} item - The Firestore item (for prompt attributes)
  * @param {string} feedback - Optional user feedback to append to prompt
  * @param {array|null} colorAnchor - PC-100 dominant-color anchor
- * @param {object} opts - { deadlineAt, fetchTimeoutMs, pollIntervalMs }
+ * @param {object} opts - { deadlineAt, fetchTimeoutMs, pollIntervalMs, hooks }
  * @returns {Promise<string>} - URL of the standardized image
  */
 async function runFluxStandardization(imageUrl, falApiKey, item = {}, feedback = '', colorAnchor = null, opts = {}) {
@@ -232,6 +246,7 @@ async function runFluxStandardization(imageUrl, falApiKey, item = {}, feedback =
   const fetchTimeoutMs = opts.fetchTimeoutMs || 30000;
   const pollIntervalMs = opts.pollIntervalMs || 5000;
   const deadlineAt = opts.deadlineAt || null;
+  const callStart = Date.now();
 
   const submitRes = await fetchWithTimeout('https://queue.fal.run/fal-ai/flux-kontext/dev', {
     method: 'POST',
@@ -272,6 +287,7 @@ async function runFluxStandardization(imageUrl, falApiKey, item = {}, feedback =
       }, fetchTimeoutMs);
       const result = await resultRes.json();
       if (result.images && result.images[0]) {
+        reportUsage(opts.hooks, callStart);
         return result.images[0].url;
       }
       throw new Error('FLUX completed but no image in response');
@@ -455,6 +471,7 @@ module.exports = {
   MAX_ATTEMPTS,
   DELTA_E_THRESHOLD,
   EXPENSE_WARNING_THRESHOLD,
+  FLUX_MODEL,
   FLUX_PROMPT,
   buildFluxPrompt,
   isAlreadyClean,

@@ -73,6 +73,37 @@ describe("PC-105: FLUX poll deadline + per-fetch timeout", function () {
     assert.equal(url, OUT_URL);
   });
 
+  it("OBS-3b: a completed run reports one usage record through hooks", async function () {
+    const { fetch } = makeFetch({ statusSequence: ["IN_QUEUE", "COMPLETED"] });
+    global.fetch = fetch;
+    const calls = [];
+    const hooks = { onUsage: (u) => calls.push(u) };
+    const url = await runFluxStandardization("https://example.com/in.jpg", "fake-key", {}, "", null, {
+      pollIntervalMs: 5,
+      hooks,
+    });
+    assert.equal(url, OUT_URL);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].provider, "fal");
+    assert.equal(calls[0].model, "fal-ai/flux-kontext/dev");
+    assert.equal(typeof calls[0].latencyMs, "number");
+  });
+
+  it("OBS-3b: a failed run reports nothing", async function () {
+    const { fetch } = makeFetch({ statusSequence: ["FAILED"] });
+    global.fetch = fetch;
+    const calls = [];
+    const hooks = { onUsage: (u) => calls.push(u) };
+    await assert.rejects(
+      runFluxStandardization("https://example.com/in.jpg", "fake-key", {}, "", null, {
+        pollIntervalMs: 5,
+        hooks,
+      }),
+      /FLUX failed/
+    );
+    assert.equal(calls.length, 0);
+  });
+
   it("stops with standardization_timeout when the deadline passes mid-poll", async function () {
     const { fetch } = makeFetch({ statusSequence: ["IN_QUEUE"] });
     global.fetch = fetch;

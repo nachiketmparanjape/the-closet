@@ -3,7 +3,7 @@
 > **Purpose:** EXPLAIN — a reader knows how the app records what happened inside itself: what broke, what the AI cost, and what was happening when something failed.
 > **Earns its place if:** a recording-system change lands here in the same commit as the code.
 > **Owner:** Bramble. **Status:** living.
-> **Last verified:** 2026-11-06, against a read of the file.
+> **Last verified:** 2026-12-06, against a read of the file and the SAM/FLUX instrumentation in code.
 
 This document explains how the Closet app records what happened inside
 itself: what broke, what the AI cost, and what you were doing when
@@ -117,7 +117,11 @@ flowchart LR
    plain message to the app.
 4. **Every AI call inside** writes one `ai_usage` event: the raw units
    (tokens or predict-seconds), the time it took, whether it worked, and
-   a dollar estimate stamped with its pricing version.
+   a dollar estimate stamped with its pricing version. This covers the
+   SAM creates on both backends (Replicate and fal) and each FLUX run:
+   each module reports its call through the same tracker hook the
+   Gemini calls use. A status poll writes no event — it starts no AI
+   call.
 5. **Notable non-failures write events too.** Feature code sends them
    through one funnel per module (the stylist's `emitEvent`, the
    boundary's `onEvent` hook): a result the system refused
@@ -128,8 +132,14 @@ flowchart LR
    app (which screen, which window opened), so a page failure can be
    matched by time to the server's events.
 7. **Recording never breaks the call.** Every observability write is
-   fire-and-forget: if a write fails, the failure degrades to a log line
-   and the user's call continues.
+   fail-safe: the recorder never throws, so a failed write degrades to
+   a log line and the user's call continues. Most writes are
+   fire-and-forget. Two writes are awaited instead. The boundary awaits
+   the `ai_usage` flush on both paths, success and error. Since
+   2026-11-02 it also awaits the failure outcome-event write: the
+   boundary waits for the `error_events` record before it returns the
+   error, so a failure cannot lose its own record when the function
+   ends. Success-path outcome writes stay fire-and-forget.
 8. **Reports read the ledgers, never the logs**, when the question is a
    count or a rate. Logs are read only to trace one case.
 9. **Once a week, the probe checks the checker.** A test account makes
@@ -161,7 +171,7 @@ in the app's own error wording (`friendlyError`).
 | A failure is recorded under its catalog key, always. A failure recorded without its name is a failed recording. | "(uncoded)" failures cannot be counted, trended, or fixed by kind. | The pre-OBS-2 bug this rule now names. |
 | Nothing silent. A fallback, a refusal, a retry, or a lesser result is an event. | The failures that hurt most are the ones where nothing threw. | The stylist discards a bad outfit and answers in text only: a `rejection` and a `degraded` event, not silence. |
 | Raw units are kept next to every estimate, with the pricing version named. | Prices change; history must not be rewritten by a price change. | Tokens stored as counted; dollars recomputed under any version. |
-| Observability writes are fail-safe: fire-and-forget. | The watcher must never become the thing that breaks the app. | If the ledger write fails, the user's call still succeeds. |
+| Observability writes are fail-safe. The failure outcome-event write is awaited; the rest are fire-and-forget. | The watcher must never become the thing that breaks the app. | If the ledger write fails, the user's call still succeeds. The boundary waits for a failure record, never for a success record. |
 | The ledgers are server-written only. Browsers cannot write them at all (denied in the database rules). | A browser cannot be trusted to report its own server's failures, and a guest has no identity to write with. | The boundary is the one place every outcome passes exactly once. |
 | Browser error rows are owner-create-only: you can write your own, read none back from the app. | Enough to report, never a reading surface. | `reportError()` creates; only the reports read. |
 
@@ -182,10 +192,10 @@ in the app's own error wording (`friendlyError`).
 | `ts` | Server timestamp |
 | `correlationId` | Joins to logs and outcome events |
 | `feature` | The function or sub-call (`describeItem`, `askStylist`, `extractGarment.provider`, …) |
-| `provider` | `vertex` or `replicate` |
+| `provider` | `vertex`, `replicate`, or `fal` |
 | `model` | The model id, as called |
 | `uid` | Who called |
-| `surface` | `upload`, `chat`, `trip`, `shop`, or `background` |
+| `surface` | `upload`, `chat`, `trip`, `shop`, `wardrobe`, or `background` |
 | `tokensIn` / `tokensOut` / `tokensThinking` | Provider-reported token counts, when available |
 | `predictSeconds` | Replicate run time, when it applies |
 | `latencyMs` | Wall-clock time of the AI call itself |
@@ -195,8 +205,12 @@ in the app's own error wording (`friendlyError`).
 | `refId` | Item, photo, or trip id, where one exists |
 
 Prices: Vertex charges per million tokens, per model (thinking tokens
-bill as output). Replicate charges per second, by hardware class. A
-price change ships as a new `pricingVersion`; any past window can be
+bill as output). Replicate charges per second, by hardware class. fal
+charges a flat rate per call, per model: SAM 3 costs $0.005 per request,
+FLUX Kontext Dev costs $0.025 per megapixel (priced here as $0.025 per
+call, the ~1MP garment input the pipeline sends). A fal event carries no
+token or second counts — its dollar estimate is the flat rate. A price
+change ships as a new `pricingVersion`; any past window can be
 re-priced from the stored raw units.
 
 ### The outcome ledger — one event per ending (`error_events`)
@@ -287,15 +301,21 @@ Propose improvements against these numbers.
 
 ## Code pointers
 
-As of 2026-10-24.
+As of 2026-12-06.
 
 - Names and logging: `functions/errors.js` — the catalog (`CATALOG`),
   `fail`, `codedError`, `keyOf`, `logError`, `logEvent`.
 - The doorway and its wiring: `functions/index.js` — `boundary`,
   `finish`, `recordErrorEvent`, the `onEvent` wrap at the askStylist
-  call.
+  call. Since 2026-11-02 `boundary` is async and awaits the failure
+  outcome-event write; every callable error path awaits it.
 - The ledger writers: `functions/events.js`, `functions/usage.js`,
   `functions/pricing.js`.
+- The AI call reporters: `reportUsage` in `functions/describe.js`
+  (Gemini), `functions/sam.js` + `functions/sam-fal.js` (SAM creates,
+  Replicate and fal), `functions/standardize.js` (FLUX runs). Each one
+  reports through the caller's tracker hook; the boundary flushes one
+  `ai_usage` event per captured call with `flushAiUsage`.
 - The stylist's sub-event funnel: `emitEvent` in `functions/stylist.js`.
 - The browser side: `reportError`, `closetSessionId`, `noteTrail` in
   `public/index.html`.

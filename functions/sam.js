@@ -41,6 +41,24 @@ const sharp = require("sharp");
 const MODEL = "yodagg/sam3-image-seg";
 const API_BASE = "https://api.replicate.com/v1";
 
+// OBS-3b: report one Replicate call through the caller's tracker
+// hook (usage.js createAiTracker) — the same shape as reportUsage
+// in describe.js. No-op when no hook was passed — instrumentation
+// is always optional for callers and tests. predictSeconds comes
+// from the create response when the wait already finished the run;
+// it is null on the usual path (the prediction is still running),
+// and pricing.js prices that event as null — an honest gap, not a
+// made-up number.
+function reportUsage(hooks, startMs, predictSeconds) {
+  if (!hooks || typeof hooks.onUsage !== "function") return;
+  hooks.onUsage({
+    provider: "replicate",
+    model: MODEL,
+    predictSeconds: typeof predictSeconds === "number" ? predictSeconds : null,
+    latencyMs: Date.now() - startMs,
+  });
+}
+
 let resolvedVersion = null;
 
 async function resolveVersion(doFetch, apiKey) {
@@ -148,6 +166,7 @@ async function createSegmentation(args) {
       filename: args.filename,
       prompt: args.prompt,
       fetchImpl: args.fetchImpl,
+      hooks: args.hooks,
     });
   }
   return createReplicateSegmentation(args);
@@ -168,13 +187,14 @@ async function getSegmentation(args) {
 
 // Create one segmentation prediction for one garment (Replicate).
 // Returns { predictionId, status }. Never waits.
-async function createReplicateSegmentation({ apiKey, imageUrl, prompt, fetchImpl, sleep }) {
+async function createReplicateSegmentation({ apiKey, imageUrl, prompt, fetchImpl, sleep, hooks }) {
   const doFetch = fetchImpl || fetch;
   const doSleep = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   if (!apiKey) {
     throw codedError("SAM_NOT_CONFIGURED", "REPLICATE_API_TOKEN is not set");
   }
   const version = await resolveVersion(doFetch, apiKey);
+  const callStart = Date.now();
   const res = await createWithBackoff(doFetch, doSleep, {
     method: "POST",
     headers: {
@@ -191,6 +211,9 @@ async function createReplicateSegmentation({ apiKey, imageUrl, prompt, fetchImpl
       "replicate create status " + res.status + ": " + JSON.stringify(j).slice(0, 300)
     );
   }
+  const predictSeconds =
+    j.metrics && typeof j.metrics.predict_time === "number" ? j.metrics.predict_time : null;
+  reportUsage(hooks, callStart, predictSeconds);
   return { predictionId: j.id, status: j.status || "starting" };
 }
 

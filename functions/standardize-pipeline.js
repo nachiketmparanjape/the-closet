@@ -66,6 +66,9 @@ async function downloadUrlForPath(bucket, storagePath) {
  * @param {string} [opts.feedback] - Optional user feedback for the prompt
  * @param {boolean} [opts.force] - Manual Generate: skip the already-clean
  *   check and run FLUX even on a studio shot.
+ * @param {object} [opts.hooks] - OBS-3b usage tracker hooks
+ *   (usage.js createAiTracker); each FLUX + SAM call reports one
+ *   record through them. Optional — no hooks, no events.
  * @returns {Promise<{ready: boolean, pendingReview: boolean, standardizedUrl: string, skipped?: boolean}>}
  *   ready is always false — the render waits in pending_review (#128).
  *   skipped is true when the source photo was already clean: no FLUX
@@ -161,7 +164,7 @@ function isFreshItem(item) {
   return Date.now() - createdMs < FRESH_ITEM_MS;
 }
 
-async function runStandardizationPipeline({ db, bucket, uid, itemId, item, falApiKey, feedback = "", force = false, deadlineMs = PIPELINE_DEADLINE_MS, sleepMs = null }) {
+async function runStandardizationPipeline({ db, bucket, uid, itemId, item, falApiKey, feedback = "", force = false, deadlineMs = PIPELINE_DEADLINE_MS, sleepMs = null, hooks = null }) {
   const photos = item.photos || [];
   if (!photos.length || !photos[0].url) {
     throw new Error("No photo URL on item");
@@ -310,6 +313,7 @@ async function runStandardizationPipeline({ db, bucket, uid, itemId, item, falAp
       // function cap. Per-fetch timeout 30s.
       deadlineAt: pipelineStartedAt + deadlineMs,
       fetchTimeoutMs: 30000,
+      hooks,
     });
     fluxBuffer = Buffer.from(await (await fetch(outputUrl)).arrayBuffer());
 
@@ -348,6 +352,7 @@ async function runStandardizationPipeline({ db, bucket, uid, itemId, item, falAp
       filename: "flux-output.png",
       prompt: "the garment",
       fetchImpl: fetch,
+      hooks,
     });
     let maskUrl = null;
     for (let i = 0; i < 24; i++) { // 24 * 5s = 120s max

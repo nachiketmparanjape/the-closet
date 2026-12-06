@@ -8,6 +8,7 @@ const sharp = require("module").createRequire(
   __dirname + "/../functions/sam.js"
 )("sharp");
 const {
+  MODEL,
   convertBox,
   createFalSegmentation,
   getFalSegmentation,
@@ -133,6 +134,37 @@ describe("fal queue client", () => {
       createFalSegmentation({ apiKey: "FALKEY", prompt: "y", fetchImpl }),
       (e) => e.key === "SAM_FAILED"
     );
+  });
+
+  test("OBS-3b: a successful submit reports one usage record through hooks", async () => {
+    const { fetchImpl } = falStub(await syntheticMask());
+    const calls = [];
+    const hooks = { onUsage: (u) => calls.push(u) };
+    const r = await createFalSegmentation({
+      apiKey: "FALKEY",
+      imageBuffer: Buffer.from([1, 2, 3]),
+      filename: "p1.jpg",
+      prompt: "shirt",
+      fetchImpl,
+      hooks,
+    });
+    assert.strictEqual(r.predictionId, "req-1");
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].provider, "fal");
+    assert.strictEqual(calls[0].model, MODEL);
+    assert.strictEqual(calls[0].model, "fal-ai/sam-3/image");
+    assert.strictEqual(typeof calls[0].latencyMs, "number");
+  });
+
+  test("OBS-3b: a failed submit reports nothing (no hook, no record)", async () => {
+    const { fetchImpl } = falStub(await syntheticMask());
+    const calls = [];
+    const hooks = { onUsage: (u) => calls.push(u) };
+    await assert.rejects(
+      createFalSegmentation({ imageBuffer: Buffer.from([1]), prompt: "y", fetchImpl, hooks }),
+      (e) => e.key === "SAM_NOT_CONFIGURED"
+    );
+    assert.strictEqual(calls.length, 0);
   });
 
   test("a failed storage upload throws loudly — never a silent fallback", async () => {

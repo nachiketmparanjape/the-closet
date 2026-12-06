@@ -291,10 +291,16 @@ describe("priceEvent", () => {
     assert.ok(Math.abs(cost - 0.00225) < 1e-9);
   });
 
+  test("fal prices a flat rate per call, no units needed", () => {
+    assert.equal(priceEvent({ provider: "fal", model: "fal-ai/sam-3/image" }), 0.005);
+    assert.equal(priceEvent({ provider: "fal", model: "fal-ai/flux-kontext/dev" }), 0.025);
+  });
+
   test("unknown models and missing units price as null", () => {
     assert.equal(priceEvent({ provider: "vertex", model: "nope", tokensIn: 5 }), null);
     assert.equal(priceEvent({ provider: "replicate", model: "sprited/birefnet" }), null);
     assert.equal(priceEvent({ provider: "vertex", model: "gemini-3.5-flash" }), null);
+    assert.equal(priceEvent({ provider: "fal", model: "fal-ai/nope" }), null);
     assert.ok(PRICING_VERSION.length > 0);
   });
 });

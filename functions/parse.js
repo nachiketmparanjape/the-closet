@@ -502,6 +502,7 @@ async function startParse(uid, sourceStoragePath, deps) {
         filename: parseId + ".jpg",
         prompt,
         fetchImpl: deps.fetchImpl,
+        hooks: deps.hooks,
       });
       garments.push({
         id: "g" + i,
@@ -776,6 +777,7 @@ async function retryGarment(uid, parseId, garmentId, deps) {
     filename: parseId + "-" + garmentId + ".jpg",
     prompt: garment.prompt,
     fetchImpl: deps.fetchImpl,
+    hooks: deps.hooks,
   });
   garment.predictionId = created.predictionId;
   garment.falStatusUrl = created.statusUrl || null;
