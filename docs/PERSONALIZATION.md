@@ -3,7 +3,7 @@
 > **Purpose:** EXPLAIN — a reader knows how the app learns taste: named styles in chat, and the score it quietly keeps.
 > **Earns its place if:** a learning change is explained here before it ships.
 > **Owner:** Bramble. **Status:** living.
-> **Last verified:** 2026-11-06, against a read of the file.
+> **Last verified:** 2026-12-06, against the code (`functions/reflect.js`, the rejection sheet) and `SHIPPED.md`.
 
 Written in the studio design-document format
 (standards/design-documents.md). First version 2026-10-18;
@@ -107,6 +107,25 @@ flowchart TD
    (top 3 vibes, only at confidence 0.3 or more) and
    clear the whole profile with the reset button.
 
+**The proposed style rule (rejection-driven, PC-45)**
+
+9. Rejecting Today's pick ("Another") asks why first: chips,
+   the pick's own pieces, or your own words. The reason steers
+   the next pick for one turn.
+10. A durable-taste reason earns a proposed style rule in the
+    same sheet — saved as a preference fact only when you tap
+    it, through the one fact write path. Dismissing it leaves
+    no trace. A situational reason ("wrong for today") steers
+    the one turn and never proposes a rule.
+11. The same shape carries post-wear reflection: after you rate
+    an outfit, `reflectOutfit` may return one suggested
+    preference with its kind (`preferenceKind`: `explicit` for
+    a stated like or dislike, `pattern` for a repeated
+    direction) and its evidence, shown as "Suggested style
+    note" with the receipts beside it. A suggestion with no
+    kind is malformed and dropped. It enters the style profile
+    only on your explicit confirmation — never on its own.
+
 ## Rules in tables
 
 ### What each signal does to a score
@@ -202,3 +221,10 @@ scores yet.
   `public/index.html`.
 - Style notes (the other system): `sanitizeStyleProfile`
   in `functions/stylist.js`.
+- The proposed style rule: `reflectOutfit` in
+  `functions/reflect.js` returns `suggestedPreference` +
+  `preferenceKind` + `evidence`; the client shows it as
+  "Suggested style note" and confirms it through
+  `confirmPreference` in `public/index.html`. The
+  rejection path (PC-45) lives in the Today rejection
+  sheet in the same file.

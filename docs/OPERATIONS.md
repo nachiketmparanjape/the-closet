@@ -3,7 +3,7 @@
 > **Purpose:** OPERATE — an agent can take code to live and recover a broken deploy by following this doc alone.
 > **Earns its place if:** a deploy or a recovery is executed from here without digging through session notes.
 > **Owner:** Bramble. **Status:** living.
-> **Last verified:** 2026-11-06, against the restored CI pipeline (Decision 8) and the manual deploy script.
+> **Last verified:** 2026-12-06, against the restored CI pipeline (6 successful `main` runs, 2026-11-27) and a count of the deployed functions.
 
 How the app gets from code to live, and how a broken deploy is
 recovered. This pipeline is an important invisible: it is pure
@@ -23,31 +23,44 @@ never values.
 
 | Surface | What it is | How it ships |
 | --- | --- | --- |
-| Hosting | the web app (`public/`) | manual REST deploy (CI is broken — see below) |
-| Functions | 8 callables in `functions/` | `deploy-update.js <fn>`, one at a time |
+| Hosting | the web app (`public/`) | GitHub Actions deploys from `main` (CI restored 2026-11-06; 6 successful `main` runs 2026-11-27) |
+| Functions | 20 functions in `functions/` (18 callables + 2 HTTP) | `deploy-update.js <fn>`, one at a time |
 | Firestore rules | `firestore.rules` | `deploy-firestore-rules.js` (reads the file from disk) |
 | Storage rules | bucket rules | REST release, named `firebase.storage/<bucket>` |
 | Secrets | Secret Manager | versioned; new versions added by the founder where the credential is his (e.g. Replicate) |
 | New function creation | first deploy of a callable | `deploy-create.js` / `deploy-create-extract.js` + a public-invoker IAM binding (below) |
 
-Callables: `describeItem`, `askStylist`, `reflectOutfit`,
+Callables (18): `describeItem`, `askStylist`, `reflectOutfit`,
 `critiqueOutfit`, `parseOutfitPhoto`, `shopCheck`,
-`planPacking`, and `extractGarment` (built; first deploy gated
-on its Replicate secret version).
+`planPacking`, `extractGarment` (deployed 2026-10-27),
+`standardizeItem`, `approveStandardization`,
+`rejectStandardization`, `startOutfitParse`,
+`finishOutfitParse`, `pollOutfitParse`, `listOutfitParses`,
+`discardOutfitParse`, `retryOutfitGarment`, `fetchLinkItem`.
+HTTP functions (2): `advanceParsesHttp`, `spikeRun`. Count
+verified against the code 2026-12-06.
 
 ## The deploy rules (each one is a scar)
 
-1. **Hosting: manual REST deploy is the working path.**
+1. **Hosting: CI ships it; the manual script is the fallback.**
+   Push to `main` and GitHub Actions deploys Hosting. The CI
+   deploy broke 2026-10-21 (`403 Permission denied …
+   serviceusage.services.get` — the CI service account lost a
+   permission) and was restored 2026-11-06 (the service account
+   gained `roles/serviceusage.serviceUsageViewer`); the 6 most
+   recent `main` runs all succeeded 2026-11-27. If CI ever
+   breaks again, the fallback is the manual REST deploy:
    `node ~/workspace/wardrobe-app/deploy-hosting-manual.js` from
    `~/workspace/wardrobe-app`. Gotchas it encodes: version config
    wants `glob` (not `source`), rewrites target `path` (not
    `destination`), hashes and upload bodies are over the
    **gzipped** bytes.
-2. **GitHub Actions hosting deploy is broken** (since
-   2026-10-21: `403 Permission denied … serviceusage.services.get`
-   — the CI service account lost a permission). Re-runs fail the
-   same way. Until it's restored, a green CI run says nothing
-   about hosting. Restoring it is OP-1 below.
+2. **A green CI run means Hosting shipped.** That was false
+   while CI was broken (2026-10-21 → 2026-11-06); it is true
+   again since the restore. If a deploy looks stale after a
+   green run, re-fetch the live URL and grep for a build
+   marker before blaming CI (CDN races have produced false
+   readings — fetch twice if the first looks stale).
 3. **Functions: one per foreground call.** A multi-function
    loop in one background process was killed mid-loop by a
    runtime restart (2026-10-23); its outcome was unknown until
@@ -115,8 +128,10 @@ on its Replicate secret version).
   function's `updateTime` (v2 API). Redeploy only the stale
   ones. (Rule 3.)
 - **Hosting looks stale after deploy:** re-fetch the live URL
-  after a few seconds; grep a build marker. The manual script's
-  "release created" line + a live marker = shipped.
+  after a few seconds; grep a build marker. A green CI run +
+  a live marker = shipped. The manual script's "release
+  created" line + a live marker = shipped, when the manual
+  path was used.
 - **Callable 403s / client sees INTERNAL on a NEW function:**
   check the invoker binding first (Rule 5).
 - **A function misbehaves after deploy:** Cloud Logging by
@@ -140,10 +155,13 @@ called "verified" before that (studio verifier rule).
 
 ## Open points
 
-- **OP-1 — Restore CI hosting deploys.** Fix the service
-  account's `serviceusage.services.get` permission or replace
-  the workflow; then this doc's rule 1 flips back to "CI ships
-  hosting" and the manual script retires to fallback.
+- **OP-1 — Restore CI hosting deploys. CLOSED 2026-11-06.**
+  The service account gained
+  `roles/serviceusage.serviceUsageViewer` on project
+  `closet-404e9`; the failed workflow re-ran green, and the 6
+  most recent `main` runs all succeeded 2026-11-27. Rule 1
+  now reads "CI ships hosting" and the manual script is the
+  fallback.
 - **OP-2 — Function rollback ergonomics.** Rollback = redeploy
   an old commit by hand. Acceptable at one user; revisit if
   deploy frequency or user count makes a bad deploy expensive.
@@ -153,7 +171,7 @@ called "verified" before that (studio verifier rule).
   in one run — build when the question has been asked by hand
   a few more times.
 
-## Code pointers (as of 2026-10-24)
+## Code pointers (as of 2026-12-06)
 
 - Hosting: `~/workspace/wardrobe-app/deploy-hosting-manual.js`
   (outside the repo — it reads OAuth constants at runtime).

@@ -3,7 +3,7 @@
 > **Purpose:** REFERENCE — an implementer knows every record the app keeps and the rules each follows.
 > **Earns its place if:** a collection or rule change lands here in the same commit as the code.
 > **Owner:** Bramble. **Status:** living.
-> **Last verified:** 2026-11-06, against the outfit `source` row (`photo`, PC-13 remainder) and the code it describes.
+> **Last verified:** 2026-12-06, against the code (palette, trips, shop checks, standardization) and `SHIPPED.md`.
 
 This document is the design for every record the Closet app keeps: your
 pieces, your outfits, what you wore, how you rated it, and what the app
@@ -25,7 +25,7 @@ can be enforced in code, not just promised.
 | An item | One piece of clothing in your wardrobe. (The app calls it a "piece" on screen; the stored record is the item.) | The navy crewneck sweater. |
 | Provenance (the `source` field) | A note on a value saying who wrote it: you, or the AI. Any field both could write carries one. | The sweater's color "rust" has `source: "user"` — the AI may never overwrite it. |
 | The palette | An item's list of up to 3 colors, each a plain word plus, when known, a display hex. One entry is marked primary: the item's main color. | Navy (primary), cream, rust. |
-| A color family | The fixed list of about 30 standard color names the app reasons with, so near-identical words count as one color. Defined in the palette code. | "Navy" and "midnight blue" are the same family. |
+| A color family | The fixed list of 32 standard color names the app reasons with, so near-identical words count as one color. Defined in the palette code. | "Navy" and "midnight blue" are the same family. |
 | A brand key | The grouping form of a brand name: lowercased, spaces tidied, sub-lines removed. Used for grouping and filtering; the name you see is never rewritten. | "Uniqlo UT" is stored as brand "Uniqlo", key `uniqlo`. "H&M" never becomes "H&m". |
 | The raw cache (the `ai` object) | The last AI analysis of an item, kept exactly as the model returned it, separate from the fields you can edit. | If you fix the AI's fabric guess, the original guess still sits in the cache for comparison. |
 | An outfit | A set of items assembled for an occasion, saved as its own record that points at the items by id. | "Rainy-day office look": 4 item ids, a name, an occasion. |
@@ -49,13 +49,17 @@ flowchart TD
     User --> Wear["wear_events — what was worn<br/>append-only facts"]
     User --> Ratings["ratings — scores by you<br/>and by the app"]
     User --> Profile["style_profile — one record<br/>your confirmed preferences"]
+    User --> Trips["trips — travel plans<br/>legs, notes, packing list"]
+    User --> Shop["shopChecks — judged candidates<br/>score, verdict, saved thread"]
     Outfits -->|"itemIds point at"| Items
     Wear -->|"outfitId points at one exact version"| Outfits
     Wear -->|"articleIds — always filled,<br/>even with no outfit"| Items
     Ratings -->|"targetId points at"| Items
     Ratings -->|"or at"| Outfits
     Profile -->|"confirmed preferences<br/>are read into"| Stylist["the stylist's brief<br/>(AGENT-ARCHITECTURE.md)"]
-    Elsewhere["Also stored, designed in their own documents:<br/>trips · pinned facts · today's picks (AGENT-ARCHITECTURE.md)<br/>shop checks (PRODUCT.md) · the ledgers (OBSERVABILITY.md)"]
+    Trips -->|"packing plan names"| Items
+    Shop -->|"similarOwned + outfits point at"| Items
+    Elsewhere["Also stored, designed in their own documents:<br/>pinned facts · today's picks (AGENT-ARCHITECTURE.md)<br/>the ledgers (OBSERVABILITY.md)"]
 ```
 
 ### The learning loop the model exists to close
@@ -147,9 +151,10 @@ flowchart LR
 | `brand` | text, or nothing | Optional; empty means unknown. The AI tries best-effort from labels and logos. For organizing and filtering — it does not affect outfit harmony. |
 | `brandKey` | text, or nothing | The grouping key, computed when the brand is set: server-side at upload, in the app on your edits |
 | `imageUrl` / `storagePath` | text | Cover photo shortcuts |
-| `photos` | up to 4 {url, storagePath} | The first photo is the cover |
+| `photos` | up to 4 {url, storagePath} | The first photo is the cover. Each photo entry also carries its cutout and its embedding — see below. |
 | `createdAt` | timestamp | |
 | `ai` | object | The raw cache — see below |
+| `standardization` | object | The AI-render state for the first photo — see below |
 
 One palette entry:
 
@@ -174,6 +179,27 @@ The raw cache (`ai` object) keeps the last analysis whole: the raw
 suggestion, plus `modelVersion` (which model), `analyzedAt` (when), and
 `photoIds` (which photos were analyzed — the hook for a future
 multi-photo "garment model"; the only concession that idea gets today).
+
+One photo entry also carries its cutout and its embedding:
+
+| Field | Type | Notes |
+|---|---|---|
+| `renderUrl` / `renderStoragePath` | text | The clean cutout render (garment only, standard shape). Display surfaces show the render when one has passed the quality gate, else the original photo. |
+| `renderStatus` | `passed`, `pending_review`, `failed`, or nothing | The review gate (PC-58): a render sits in `pending_review` until approved. |
+| `renderEmbedding` | 1408 numbers, or nothing | The garment embedding, computed once from the clean render (`embedImage` in `functions/extract.js`, multimodalembedding@001; shipped 2026-11-04, PC-56). The client compares a new render against existing items (cosine ≥ 0.85) and proposes "Looks like your X — same piece?" It never auto-merges; it soft-fails to null. |
+| `photoQuality` | object | `frameShare` + `sourceLongEdge` + `tooSmall` — the too-small warning (PC-59). |
+
+The `standardization` object on the item tracks the AI render of the
+first photo (PC-58, Sprint 28):
+
+| Field | Type | Notes |
+|---|---|---|
+| `status` | text | `ready`, `pending_review`, `failed`, `processing`, `already_clean` |
+| `standardizedUrl` / `standardizedStoragePath` | text | The approved AI render |
+| `pendingUrl` / `pendingStoragePath` | text | The render awaiting review (versioned per run) |
+| `attempts`, `lastAttemptAt` | number, timestamp | Run count and time |
+| `lastError` | text | The last failure reason, in the model's words — the item page translates it into one plain sentence |
+| `approvedAt` / `rejectedAt` | timestamp | When the render was approved or rejected |
 
 ### Decisions about color and brand, with the reasons
 
@@ -237,6 +263,37 @@ Scores are never compared raw across the two raters: your 6 and the
 app's 6 mean different things. The screen labels them ("your rating"
 vs "app confidence") and treats the gap as information, not error.
 
+### The trip record (`users/{you}/trips/{tripId}`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | text | Trip name |
+| `legs` | list of {destination, dates} | One leg per destination; legs fetch their forecast |
+| `notes` | text | Free notes |
+| `packing` | object, or nothing | The packing plan: pieces to pack (each with a reason) + 2–3 outfits built only from those pieces. Drafted by `planPacking` / `updateTripPacking`, confirmed by you. |
+| `createdAt` / `updatedAt` | timestamp | |
+
+A trip owns its own stylist thread (`chat_threads`, one per trip);
+deleting the trip deletes its thread.
+
+### The shop check record (`users/{you}/shopChecks/{checkId}`)
+
+| Field | Type | Notes |
+|---|---|---|
+| `photoPath` / `photoUrl` | text | The candidate's photo |
+| `item` | text, or nothing | The candidate's name, as judged |
+| `score` | number 0–10, or nothing | The wardrobe-fit score from `shopCheck` |
+| `verdict` | text | Buy / pass, in words |
+| `reasons` | text list | Why, as short reasons |
+| `similarOwned` | id list | Near-duplicates among owned pieces |
+| `outfits` | object list | 2–3 outfits built from pieces you already own |
+| `status` | text | Saved / dismissed / bought |
+| `tripId` / `tripName` | id / text, optional | The trip the check was judged in, when any |
+| `followUps` | message list, capped at 20 | The follow-up chat thread on this check |
+| `userNote`, `link`, `sku` | text | Your note, the store link, the SKU |
+| `addedItemId` | id, optional | Set when the candidate becomes a wardrobe item |
+| `createdAt` / `updatedAt` | timestamp | |
+
 ### The style profile record (`users/{you}/style_profile/{you}`)
 
 | Field | Type | Notes |
@@ -259,7 +316,6 @@ in OBSERVABILITY.md.
 
 | Not here | Status |
 |---|---|
-| Embeddings / vector fields on items | Deferred on research (2026-10-06). Search and matching work on words and fields today. |
 | Multi-photo AI analysis (a "garment model" built from all photos) | An inbox idea (2026-10-14). The raw cache's `photoIds` is its only hook. |
 | Offline support | The app has none; failures show the plain error. A product decision, not an oversight. |
 | Push nudges ("what should I wear today?") | Needed the loop first; the loop now exists, so this is a product call, not a model gap. |
@@ -278,10 +334,10 @@ in OBSERVABILITY.md.
   logging wear with no outfit at all was recorded in the v3 session as
   a fast follow *if wanted* — check `docs/SHIPPED.md` before treating
   its state as settled.
-- **This document covers the wardrobe core.** Trips, pinned facts,
-  today's picks, shop checks, and the observability ledgers are
-  designed in their own documents (see the map in the pictures); they
-  follow the same five principles.
+- **This document covers the wardrobe core plus trips and shop
+  checks.** Pinned facts, today's picks, and the observability
+  ledgers are designed in their own documents (see the map in
+  the pictures); they follow the same five principles.
 
 ## Decisions still open
 
@@ -305,7 +361,8 @@ built and amended in place.
 - Reflection: the `reflectOutfit` function — your rating is written by
   the app first; the function's failure never blocks it.
 - The collections: `items`, `outfits`, `wear_events`, `ratings`,
-  `style_profile`, all under `users/{you}/` in Firestore.
+  `style_profile`, `trips`, `shopChecks`, all under
+  `users/{you}/` in Firestore.
 - Implementation cuts: PC-8 (palette + item model v2), PC-10 (the
   conversational loop that satisfied v3's condition). Records in
   `docs/SHIPPED.md`.

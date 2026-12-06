@@ -47,3 +47,13 @@ Sequencing: reads before writes; the Sprint 14 composer already proved the
 "chat without typing" orchestration pattern. Revisit when the stylist lane is
 solid and there's appetite for the tool-calling architecture (it changes the
 prompt contract and needs a client tool executor — a real project, not a cut).
+
+**Update (2026-11-21): the agent work started.** The "revisit when the
+stylist lane is solid" trigger fired — the founder asked the stylist in his
+own thread to add an item and log a wear, and it could only talk. Three
+tools exist in code (`suggestTripOutfits`, `pinContext`,
+`updateTripPacking`), and Sprint 31 shipped the first writes: PC-66 (add
+items from chat) and PC-68 (log-as-worn from chat), both through proposal
+cards the user confirms — the model proposes, the client executes on
+confirm. The agent is no longer a revisit item; it is the lane's current
+work, one write at a time.

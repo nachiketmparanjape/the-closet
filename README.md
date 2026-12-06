@@ -3,7 +3,7 @@
 > **Purpose:** ORIENT — a stranger understands what Closet is, and that it is live, in 60 seconds.
 > **Earns its place if:** a cold reader can tell what the app is and open the live app from here.
 > **Owner:** Bramble. **Status:** living.
-> **Last verified:** 2026-11-06, against the live app URL and the repo state.
+> **Last verified:** 2026-12-06, against the live app URL (200) and the repo state.
 
 **Live app: https://closet-404e9.web.app**
 
@@ -13,13 +13,14 @@ Your wardrobe, catalogued — and a stylist that already knows what's in it.
 
 Closet turns the clothes you own into a searchable photo catalog, then helps
 you decide what to wear: tell it the occasion and the weather, and it suggests
-outfits built only from pieces you actually have. No shopping, no generic
+outfits built only from pieces you actually have. No store, no generic
 fashion advice — just your clothes, organized, and the morning decision made
-easier.
+easier. (Shop check is a decision aid for a possible buy, not a store: it
+judges a candidate against the wardrobe you already own.)
 
 It's also a learning project: the app is built in small, shippable increments
-("paper cuts") inside a one-person studio system, and every architectural
-decision is recorded as an ADR in the project notes.
+("paper cuts") inside a one-person studio system, and the product thinking
+lives in [`docs/`](docs/).
 
 ## What the current version does
 
@@ -40,6 +41,16 @@ decision is recorded as an ADR in the project notes.
   with one tap, rate 0–10, get an honest reflection; durable style
   preferences are learned from repeated patterns with your explicit
   confirmation, and per-article wear stats accumulate automatically.
+- **Today home** — the morning pick, one outfit for today, with a "you wore"
+  line for the day.
+- **Trips** — trips with legs and a packing list, a trip stylist room, and
+  packing-plan tools.
+- **Shop check** — score a candidate buy 0–10 against the real wardrobe,
+  flag near-duplicates, suggest outfits from pieces you own; checks save
+  with a follow-up chat.
+- **Style tags and "Your vibe"** — 12 vibe tags on pieces; the learned
+  taste profile shows your top 3 vibes in Settings once it has enough
+  evidence.
 
 ## Product docs
 
@@ -50,17 +61,15 @@ The product thinking lives in [`docs/`](docs/) and evolves with the app:
 [SHIPPED.md](docs/SHIPPED.md), and per-sprint plans in
 [`docs/sprints/`](docs/sprints/).
 
-**In progress:** AI-generated names and rich descriptions for each piece
-(material, pattern, formality, warmth) via a backend proxy, so suggestions
-get smarter without re-tagging by hand.
-
 ## Tech stack
 
 - **Hosting:** Firebase Hosting (auto-deploys from `main` via GitHub Actions)
-- **Auth:** Firebase Authentication (Google sign-in)
+- **Auth:** Firebase Authentication (anonymous-first; Google sign-in optional)
 - **Database:** Cloud Firestore — `users/{uid}/items/{itemId}`
 - **Storage:** Firebase Storage — `users/{uid}/items/{itemId}/{file}` (images, ≤ 10 MB)
-- **On-device ML:** TensorFlow.js (MobileNet) + canvas color sampling, in the browser
+- **On-device ML:** none — canvas color sampling only, in the browser (the
+  TensorFlow.js / MobileNet category guess was removed 2026-10-15; the
+  vision call runs server-side)
 
 ## Repo layout
 

@@ -3,7 +3,7 @@
 > **Purpose:** ORIENT — a human or AI picking up the project knows what the product does, grouped by capability, and why each exists.
 > **Earns its place if:** a capability change has exactly one place to land (revised in place, never appended as history).
 > **Owner:** Bramble. **Status:** living.
-> **Last verified:** 2026-11-06, against a read of the file.
+> **Last verified:** 2026-12-06, against the code and `SHIPPED.md`.
 
 Living reference for humans and AIs picking up this project: what the product
 does, grouped by capability, and *why* each exists. Deliberately not verbose.
@@ -95,6 +95,58 @@ and non-goals: `VISION.md`.
 - Category filter chips, text search, photo cards. Why: the catalogue is only
   useful if you can find things in it.
 
+### Today home
+- **The morning pick.** Why: the core loop starts here — wake up, see one
+  outfit for today, no scrolling. The pick composes from the wardrobe each
+  morning; "Another" asks why a pick was rejected (PC-45) and steers the
+  next one. One tap logs the pick as worn.
+- **Today's wear line.** Why: the day's record belongs on the day's screen —
+  it shows what you wore today, with its date.
+
+### Trips
+- **Trip planning with legs and packing.** Why: packing for a trip is the
+  second core loop — what to take, and what to wear there. A trip holds
+  legs (destination + dates), notes, and a packing list; trip legs fetch
+  their forecast, and the stylist takes local weather the same way.
+- **Trip stylist room.** Why: a trip deserves its own conversation, with
+  the trip, its packing list, and its weather attached — not the general
+  thread. The stylist proposes outfits from the packing plan and revises
+  the plan on request (tools: `suggestTripOutfits`, `updateTripPacking`,
+  `pinContext`).
+- **Packing plan (`planPacking`).** Why: the model drafts the plan, the
+  user confirms it — the same propose/dispose rule as outfits, applied
+  to luggage.
+
+### Shop check
+- **A decision aid, not a store.** Why: the question before a buy is
+  "does this go with what I own?" — the app answers it from the real
+  wardrobe. `shopCheck` scores a candidate 0–10 with reasoning, flags
+  near-duplicates among owned pieces, and suggests 2–3 outfits from
+  pieces you already have.
+- **Saved checks with follow-up chat.** Why: a buying decision takes
+  more than one look. Checks save with their verdict, and the follow-up
+  thread persists on the check; the stylist can judge an attached shop
+  item in chat.
+- **Outfits stay wardrobe-only.** Shop check never puts a candidate
+  into an outfit; it only judges it against the wardrobe.
+
+### Style tags and "Your vibe"
+- **12 fixed vibe tags on pieces.** Why: taste needs words the app can
+  count. Each piece carries style tags (e.g. minimalist, streetwear);
+  the stylist reasons over them, and naming one in chat steers that
+  answer ("Dress me streetwear tonight").
+- **Learned taste, shown as "Your vibe".** Why: the app should show
+  what it thinks your taste is — and only when it has enough evidence.
+  The learned profile (`vibeProfile`) scores each vibe from wears,
+  ratings, and saves; Settings shows the top 3 once confidence reaches
+  0.3, with a reset button. Rules: PERSONALIZATION.md.
+
+### Anonymous-first auth
+- **Sign in without an account.** Why: the wardrobe is personal; the
+  app should work before any identity decision. The app signs you in
+  anonymously on first open; Google sign-in is an optional upgrade
+  (shipped 2026-10-18), not the entry door.
+
 ## Research
 
 - **SAM 3 / SAM 3D for garment photos (2026-10-25)** — full
@@ -135,6 +187,9 @@ and non-goals: `VISION.md`.
   generative imagery (try-on/Doppl); its Photos "Wardrobe"
   (rolled out Sept 24, 2026) is extraction + generated
   previews — the two stages are different technologies.
+  **PC-57 verdict (FAIL, closed 2026-10-28):** the Qwen
+  chroma-key experiment failed — the technique does not
+  survive real garments. No feature card followed.
 
 
 Topics we investigate *before* building, so product decisions rest on
@@ -154,6 +209,15 @@ Decided topics stay as compact records; full reports live in `research_notes/`.
   {pattern, fit, fabric_guess, formality, warmth} cached in Firestore; the
   chat stylist reasons over text only. Needs a Cloud Functions proxy for the
   API key (Blaze card on file; free tier covers usage).
+- **Amendment (2026-11-04, PC-56):** the embeddings line above is
+  superseded — embeddings shipped. Each item's clean render gets one
+  embedding (`renderEmbedding` via `embedImage` in
+  `functions/extract.js`, multimodalembedding@001, 1408 floats),
+  stored on the photo beside the perceptual hash. It solves a
+  matching problem, not a scale problem: the client compares a new
+  render against existing items (cosine ≥ 0.85) and proposes
+  "Looks like your X — same piece?" It never auto-merges, and it
+  soft-fails to null (hash-only matching continues).
 
 ### [OPEN 2026-10-17] UI/UX audit approach for the polish phase
 - **Question:** the app is functionally complete but visually clumsy — are
@@ -349,8 +413,12 @@ Decided topics stay as compact records; full reports live in `research_notes/`.
   cents-per-image segmentation.
 - **Status:** UPDATED the same evening — the founder adopted
   the review gate on sight ("make or break"); it is filed as
-  PC-58 (issue #128), build timing deliberately later. The
-  repo itself stays watch-only. DEEP READ (same night,
+  PC-58 (issue #128). **PC-58 shipped Sprint 28 (2026-11-04):**
+  renders sit in `pending_review` until approved; the
+  `approveStandardization` / `rejectStandardization` callables
+  swap or discard them; the item page shows Original vs AI
+  render side by side with Approve / Try again / Keep original.
+  The repo itself stays watch-only. DEEP READ (same night,
   founder's follow-up: "how are the final images
   generated, what else can be stolen?"): their cutout
   trick is chroma-key generation — the image model is

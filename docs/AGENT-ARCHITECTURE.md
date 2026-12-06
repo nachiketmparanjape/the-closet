@@ -3,7 +3,7 @@
 > **Purpose:** EXPLAIN — a reader with no knowledge of the codebase finishes knowing how the stylist agent works: its parts, the message flow, what the model is shown, what it may do, and what it remembers.
 > **Earns its place if:** an architecture change rewrites this in the same commit.
 > **Owner:** Bramble. **Status:** living.
-> **Last verified:** 2026-11-06, against a read of the file.
+> **Last verified:** 2026-12-06, against the code and `SHIPPED.md` (Sprint 31).
 
 This document describes how the Closet app's AI stylist is built: what
 parts it has, how a message flows through them, what the model is shown,
@@ -177,7 +177,26 @@ flowchart LR
 9. Anything the answer proposes saving — a pinned fact, a style-note
    change — stops at a **proposal card**. It is written only when you
    tap Save. Tool writes in a trip (a revised packing plan) are applied
-   on the model's word, after the argument checks.
+   on the model's word, after the argument checks. Writes the model
+   proposes in the general conversation (below) run only through a
+   proposal card you confirm — the model never writes directly.
+
+### The write path (Sprint 31): the model proposes, the client executes on confirm
+
+The general conversation has no callable tools, but it gained writes
+in Sprint 31 (2026-11-21) through proposal cards — the same
+propose/dispose rule as the trip tools, with the client as the
+executor:
+
+| Write | Card | What confirm runs |
+|---|---|---|
+| Add items from chat (PC-66) | "Add these pieces" — each parsed piece with its photo and name; any piece matching a logged item is flagged "looks like your X — same piece?" and excludable with one tap | The existing outfit-parse pipeline (`applyParseGarmentDecisions`); the stylist then continues in the same turn, styling with the new piece |
+| Log-as-worn from chat (PC-68) | "Log as worn today" on a reported wear; "Wore it" on outfit cards and on Today's pick inside chat | The one wear-logging path, which checks today's wear events first — a second same-day log is a no-op |
+
+The rule holds for both: declining the card writes nothing; a parse
+failure surfaces as one human sentence with a retry. The trip tools
+still execute on the model's word after argument checks; the general
+conversation's writes always wait for your tap.
 
 Two other callers use the same stylist without a conversation: the
 **morning pick** (Today) and the **outfit composer** (the "build a look"

@@ -2,6 +2,10 @@
 
 What went live. Momentum you can see.
 
+## 2026-12-06 — December Doc Review backlog hygiene (F9)
+
+- **Cards removed from `docs/BACKLOG.md` as closed** (the record lives here): PC-63, PC-64, PC-65, PC-66, PC-67, PC-68, PC-69, PC-70, PC-71, PC-72 (Sprints 31–32); PC-82, PC-83, PC-84, PC-85, PC-86, PC-87, PC-88 (Sprints 33–34); PC-90, PC-91 (Sprints 35–36); PC-93, PC-94, PC-95, PC-96, PC-97, PC-98, PC-100 (Sprint 37); PC-101, PC-102, PC-103, PC-104, PC-105, PC-106 (Sprint 38); PC-107, PC-108, PC-109, PC-110, PC-111 (Sprints 39–40). Each verified against its dedicated ship line in this file before removal. Kept: PC-89 (filed alternate), PC-92 (tested PASS, closes at a planning walk), PC-99 (filed), and the BUILT-but-phone-unverified cards (PC-34, PC-35, PC-36, NAMING-1, UX-15, UX-16). The header now carries the recurring hygiene rule.
+
 ## Sprint 29 (2026-11-04) — COMPLETE 2026-11-04
 
 - **PC-60 (#130) — design + calibration.** Unified check module (`functions/cutout-check.js`: mask geometry + vision judge + semantic match). Calibration on 66 items: 66/66 (100%), 0 false-pass; two tuning fixes (sunglasses lens, clog sandal holes exempted). Report: `docs/sprints/sprint-29/PC-60-CALIBRATION-REPORT.md`. Caveat: vision judge (layer 2) not yet wired in the calibration script — mask layer only. Gate wiring (running the check on new cuts) is the follow-up.
