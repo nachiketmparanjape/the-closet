@@ -1196,8 +1196,16 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   the chip becomes a tappable "Set location" door when no
   location is available and shows the weather once the
   location settles; 8 tests; hosting release
-  `1797029846899000`, live markers verified). Awaiting QA
-  Round 12.
+  `1797029846899000`, live markers verified). Retest
+  2026-12-11 (Round 12): PASS — the chip reads "Set
+  location", visible and tappable. Caveat (parked P2):
+  tapping it in the cloud browser only yields the toast
+  "Couldn't get your location" — no manual-entry fallback
+  when geolocation is unavailable. VERIFIED. Retest 2026-12-11 (Round 12): PASS — the chip
+  reads "Set location", stays visible and tappable. A tap
+  yields only the toast "Couldn't get your location." (the
+  cloud browser blocks geolocation; no manual-entry fallback
+  is offered — parked as a P2 in the Round 12 report).
 
 ### PC-113: Outfit dialog shows a broken "Outfit photo" image (S) — issue #178
 
@@ -1235,5 +1243,179 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   the named placeholder; 5 tests; hosting release
   `1797029846899000`, live markers verified). The Nov 25
   outfit's stored URL stays dead — the dialog now shows the
-  placeholder instead of a broken image. Awaiting QA Round
-  12.
+  placeholder instead of a broken image. Retest 2026-12-11
+  (Round 12): PASS — the Nov 25 outfit dialog shows the
+  named "Photo missing" placeholder, and the outfit card
+  thumbnail shows the same. No broken-image icon in either
+  place. VERIFIED.
+
+### PC-114: Typed name at upload is overridden by the AI label (M) — issue #179
+
+- **Origin:** QA round, 2026-12-11 (Sprint 42), scope
+  capture. Round 12: "QA Navy Test Tee R12" was typed, but
+  the card caption AND the detail heading both show the AI
+  label "Navy crewneck tee". The typed name survives only
+  in the edit field, button/alt text, and search.
+- **Problem:** proven from code (2026-12-11). The
+  single-add save writes `name: <typed>` but `shortName:
+  ai.shortName || capShortName(<typed>)` — the AI label
+  wins whenever a suggestion exists. Every display surface
+  reads `item.shortName || item.name` (NAMING-1), so the
+  typed name never shows on a visible heading. Worse, the
+  later describeItem heal path overwrites BOTH `name` and
+  `shortName` from the AI unconditionally, so even the
+  stored typed name can be replaced. Bulk adds have no
+  typed name, so they keep AI names by design — no change
+  there.
+- **In scope:** at single-add save, the typed name wins for
+  the card label too (typed → shortName when the user typed
+  one); the heal path must not overwrite a user-set name.
+  A user-set marker (e.g. `nameSource`) is the honest way
+  to tell the heal what it may touch.
+- **Done looks like:** typing a name at upload shows that
+  name on the card caption and in the detail heading, and a
+  later AI heal does not replace it.
+- **Effort:** M.
+- **Status:** Filed 2026-12-11 (Round 12). Issue #179.
+  Investigation complete the same day — cause proven from
+  code.
+
+### PC-115: Auto-naming produces wrong, self-contradictory names (M) — issue #180
+
+- **Origin:** QA round, 2026-12-11 (Sprint 42), scope
+  capture. Round 12, two cases: a navy photo got the name
+  "Dark brown crew-neck tee" while its own color was navy
+  #112233 and its own description said "solid dark navy
+  blue"; a red tee was named "Brown crew-neck t-shirt".
+  Bulk adds keep these wrong names silently.
+- **Problem:** proven from code (2026-12-11). The name and
+  description both come from one Gemini response
+  (`functions/describe.js` prompt asks for name +
+  short_name + description), while the color comes from
+  pixel analysis (dominantHex via the upload palette) —
+  computed independently, with no consistency check
+  anywhere. The model itself produced the contradiction:
+  its name said "Dark brown" while its own description said
+  "solid dark navy blue".
+- **In scope:** ground the name in the measured color —
+  pass the measured dominant color into the naming call
+  and/or repair a mismatched color word server-side, so a
+  name can no longer contradict the item's own color and
+  description.
+- **Done looks like:** the auto-name's color word agrees
+  with the measured color and with the description on every
+  add, single and bulk.
+- **Effort:** M.
+- **Status:** Filed 2026-12-11 (Round 12). Issue #180.
+  Investigation complete the same day — cause proven from
+  code.
+
+### PC-116: Duplicate detection flags nearly every upload (M) — issue #181
+
+- **Origin:** QA round, 2026-12-11 (Sprint 42), scope
+  capture. Round 12: flagged every test upload, including
+  clearly different-colored items; the bulk guard flagged
+  both files as duplicates of a single item. Warning, not a
+  block — but it fires so often it adds friction to the core
+  capture journey.
+- **Problem:** proven from code (2026-12-11) — two
+  detectors, both color-blind. The single-add dialog is the
+  embedding detector (`findEmbeddingDupe`, cosine >= 0.85
+  on the cutout render embedding): same-category basics
+  (two crew-neck tees) score high regardless of color, and
+  the code comment already concedes similar-but-different
+  garments are indistinguishable at this threshold. The
+  bulk guard is the pHash detector
+  (`findQueuedDupes`): `computePHash` converts to
+  grayscale before hashing, so color is discarded entirely
+  — a red tee and a navy tee with similar shape/layout hash
+  the same.
+- **In scope:** the proposal must agree on color as well as
+  shape — a color-agreement requirement on the embedding
+  proposal, and/or a color-aware pHash for the bulk guard —
+  so the warning fires on likely-same pieces, not on every
+  plain tee.
+- **Done looks like:** uploading a clearly different-colored
+  piece shows no duplicate warning; uploading the same
+  piece twice still warns.
+- **Effort:** M.
+- **Status:** Filed 2026-12-11 (Round 12). Issue #181.
+  Investigation complete the same day — cause proven from
+  code. Retest 2026-12-11 (Round 12): PASS — the Nov 25
+  outfit dialog shows the named "Photo missing" placeholder
+  (large, with the outfit name beneath); the outfit card
+  thumbnail shows the same small placeholder. No
+  broken-image icon in either place.
+
+### PC-114: Typed name at upload is overridden by the AI label (M)
+
+- **Origin:** QA round, 2026-12-11 (Sprint 42), scope capture.
+  A name typed at upload ("QA Navy Test Tee R12") is
+  overridden on both visible headings: the wardrobe card
+  caption AND the item detail heading both show the AI label
+  ("Navy crewneck tee"). The typed name survives only in the
+  edit field, button/alt text, and search. Round 11's split
+  (card showed the typed name, detail showed the AI label)
+  has changed — now both show the AI label. Affects every
+  add.
+- **Problem:** the add flow asks for a name, then displays
+  a different one. The user cannot tell from the card or the
+  detail page which name the item actually carries, and
+  failure toasts name the piece by the AI label too.
+- **In scope:** the name the user types at upload becomes
+  the displayed name on the card and the detail heading; the
+  AI label is the fallback only when the user types nothing.
+- **Done looks like:** type a name at upload → the card and
+  the detail heading show that name; toasts name the piece by
+  the typed name.
+- **Effort:** M.
+- **Status:** Filed 2026-12-11 (Round 12).
+
+### PC-115: Auto-naming produces wrong, self-contradictory names (M)
+
+- **Origin:** QA round, 2026-12-11 (Sprint 42), scope capture.
+  A single large-photo add suggested "Dark brown crew-neck
+  tee" while its own Color was navy #112233 and its
+  description read "solid dark navy blue". A bulk add named
+  a hue-rotated red tee "Brown crew-neck t-shirt". Bulk adds
+  silently keep these wrong names; nothing flags the
+  contradiction between the name and the detected color.
+- **Problem:** the name is the piece's identity everywhere
+  (cards, headings, toasts, search). A wrong name that
+  contradicts the item's own color data misleads the user
+  and persists unless the user catches it by hand.
+- **In scope:** the suggested name must agree with the
+  detected color and description; a name/color contradiction
+  gets flagged or the name falls back to the color-derived
+  label.
+- **Done looks like:** a navy photo never gets a "brown"
+  name; a red photo never gets a "brown" name; bulk adds
+  surface wrong names for review instead of silently keeping
+  them.
+- **Effort:** M.
+- **Status:** Filed 2026-12-11 (Round 12).
+
+### PC-116: Duplicate detection flags nearly every upload (M)
+
+- **Origin:** QA round, 2026-12-11 (Sprint 42), scope capture.
+  Round 12 flagged every test upload, including clearly
+  different-colored items: the navy WebP flagged against
+  "Brown crew-neck t-shirt" (prior rounds: the White
+  crew-neck); the bulk guard flagged both files as
+  duplicates of a single item ("2 photos look like pieces
+  already in your wardrobe: 'QA Navy Test Tee R12', 'QA Navy
+  Test Tee R12'"). It is a warning, not a block ("Upload
+  anyway" / "Skip them"), but it fires so often it adds
+  friction to the core capture journey.
+- **Problem:** a warning that fires on nearly every upload
+  trains the user to dismiss it, so a real duplicate slips
+  through with the noise. The bulk guard naming one item
+  twice also misdescribes what matched.
+- **In scope:** tighten the match so clearly different
+  colors and shapes do not flag; the bulk guard must name
+  each match distinctly, one per file.
+- **Done looks like:** a navy tee does not flag against a
+  brown or white tee; the bulk guard lists distinct matches
+  per file; a real duplicate still flags.
+- **Effort:** M.
+- **Status:** Filed 2026-12-11 (Round 12).

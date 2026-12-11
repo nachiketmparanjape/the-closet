@@ -169,4 +169,56 @@ known nodejs20 runtimes remain (was 14 — OBS-3 bumped two).
 
 ## Retest
 
-- _To be filled by QA Round 12._
+QA Round 12, Fri Dec 11 2:58–3:12 PM PST (14 min, signed
+in). No P0, three P1s filed on capture. Full report:
+`~/workspace/goals/one-man-studio-operating-system/hidden_files/qa-rounds/2026-12-11-round12.md`.
+
+- **PC-112 (#177) — PASS (core fix), P2 caveat.** Today
+  showed the weather chip reading "Set location" next to
+  "Friday, December 11", visible and tappable. Tapping it
+  twice opened no prompt or dialog and offered no manual
+  entry: each tap showed only the toast "Couldn't get your
+  location." and the chip stayed "Set location". The cloud
+  browser blocks geolocation, so this is not an app
+  failure; the app fails gracefully, but offers no
+  manual-entry fallback when geolocation is unavailable
+  (parked P2). VERIFIED.
+- **PC-113 (#178) — PASS.** The Nov 25 outfit dialog shows
+  the named "Photo missing" placeholder (large, with the
+  outfit name beneath) and the outfit card thumbnail shows
+  the same small tile. No broken-image icon in either
+  place. VERIFIED.
+- **Capture in depth — PASS with three P1s.** Single navy
+  add: auto-standardization landed in pending review in
+  ~45–60 s. Bulk red + large: both landed in pending
+  review ~1 min after bulk completion. Large 7.3 MB photo:
+  uploaded without error, pending review after ~2–2.5 min.
+  Blank-white: no automatic run, and the already-clean skip
+  is still silent (parked P2, unchanged from Round 9).
+  Auto-render: all 4 automatic runs landed in pending
+  review. Smoke pass clean (stylist pick avoided the Nov 25
+  pair; trip create/open/delete). Cleanup verified (72/10/0).
+  One derived stat differs and is flagged transparently:
+  Today's "haven't made an outfit yet" read 50 at baseline
+  but 46 after cleanup (stable across a reload); the
+  mid-pass reading of 51 at 77 pieces is exactly consistent
+  with 46 — the baseline 50 was likely read while the app
+  was still settling on first sign-in.
+- **New cards:** PC-114 (#179, typed name overridden by
+  the AI label), PC-115 (#180, auto-naming wrong and
+  self-contradictory), PC-116 (#181, duplicate detection
+  flags nearly every upload). All three investigated the
+  same day — causes proven from code; cards in BACKLOG.md.
+- **P2s parked:** no manual location entry when
+  geolocation is unavailable; bulk "Add pieces" button
+  stays disabled after all files show "Done" (Round 6
+  persists); blank-white already-clean skip still silent;
+  AI render artifact (small red square on the navy tee's
+  chest); large-file standardization is slow and the photo
+  switches to the cutout while status still says
+  "Standardizing…".
+- **Not tested:** PC-111 gate-error case (not forced again;
+  the planning walk decides it); the "Saturday, Nov 14"
+  label (founder phone only).
+
+Costs: 4 automatic runs × ~$0.03 ≈ $0.12 total.
