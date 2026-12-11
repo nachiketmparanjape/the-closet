@@ -1157,3 +1157,72 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   across the fleet.
 - **Effort:** S/M.
 - **Status:** Filed 2026-11-26 (PC-96 audit). Next planning walk.
+
+### PC-112: Today shows no weather label (S/M) — issue #177
+
+- **Origin:** QA Round 11 (2026-12-11, Friday weekly round,
+  scope Today). Home shows the greeting and the pick, but no
+  temperature, forecast, or conditions anywhere. Weather
+  exists only as a chip on trip detail.
+- **Problem:** DESIGN.md's Today anatomy specs "a serif
+  greeting (Display) + the weather label; then the pick", and
+  the core journey says "Open Today → the pick and the
+  weather show". Cause proven from the code
+  (2026-12-11): `renderToday()` creates the chip hidden
+  (`wchip.hidden = true`) and only unhides it when
+  `getWeatherSummary()` resolves a summary; that needs coords
+  from `getUserPosition()`. With no cached coords (24 h) and
+  geolocation unavailable or denied, it resolves null — the
+  cloud browser's permanent state, and the one lifetime ask
+  (`closet.locAsked.v1`) is consumed after the first prompt,
+  then never asked again. There is no fallback: no stored home
+  location, no default city, and no "Set location" affordance
+  on Today itself (the only door lives in the context sheet).
+  Caveat: the founder's phone state is unconfirmed — his
+  phone may have location granted. The phone check is still
+  open.
+- **In scope:** give Today a weather label in the no-location
+  state — a saved home location or default, a visible "Set
+  location" affordance on Today, or surfacing the denied
+  state — so the label the design specs is actually there.
+  The label must match the stylist's WX-1 weather context.
+- **Done looks like:** opening Today shows the weather label
+  (or a clear path to enable it) with no prior location
+  action in the browser.
+- **Effort:** S/M.
+- **Status:** Filed 2026-12-11 (Round 11). Issue #177.
+  Investigation complete the same day — cause proven from
+  code.
+
+### PC-113: Outfit dialog shows a broken "Outfit photo" image (S) — issue #178
+
+- **Origin:** QA Round 11 (2026-12-11). The Nov 25 outfit's
+  dialog ("Burgundy yellow + Brown corduroy") shows a broken
+  "Outfit photo" image twice, while the piece thumbnails in
+  the same dialog load fine.
+- **Problem:** proven from code + live data (2026-12-11).
+  `renderOutfitDetail()` renders `o.photoUrl` as an `<img>`
+  with no `onerror` fallback at all — unlike item photos,
+  which go through `showDisplayPhoto` and the PC-107
+  placeholder chain. The Nov 25 outfit's `photoUrl` is the
+  sweatshirt's deleted crop
+  (`outfit-photos/1795634499576-outfit-crop.jpg`) — the
+  Storage object is gone (PC-107 data loss; the URL returns
+  403, re-confirmed 2026-12-11). The outfit photo died with
+  the sweatshirt's files. The single render site is
+  `renderOutfitDetail()`; the "twice" is QA's observation
+  and the fallback fix covers it regardless. Note: re-adding
+  the sweatshirt photo does NOT repair this — the outfit
+  points at the old crop path, which a re-add will not
+  recreate.
+- **In scope:** give the outfit photo the same missing-photo
+  treatment as item photos (retry → named placeholder),
+  and/or re-derive the outfit photo from its pieces when the
+  stored URL is dead.
+- **Done looks like:** the Nov 25 outfit's dialog shows a
+  named placeholder (or the pieces) instead of a broken
+  image; no broken image anywhere an outfit photo is shown.
+- **Effort:** S.
+- **Status:** Filed 2026-12-11 (Round 11). Issue #178.
+  Investigation complete the same day — cause proven from
+  code + live data.
