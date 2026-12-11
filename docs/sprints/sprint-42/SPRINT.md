@@ -1,6 +1,6 @@
 # Sprint 42 — Today must show the weather, and the outfit photo must not break
 
-- **Status:** PROPOSED — awaiting the founder's yes.
+- **Status:** APPROVED by the founder 2026-12-11 ("Yes — open Sprint 42 for the two fixes").
 - **Theme:** Round 11 went deep on Today and found two P1s
   on the home screen itself. The weather label the design
   specs is missing entirely — the chip exists in code but
@@ -122,7 +122,50 @@
 
 ## Build results
 
-- _To be filled when the sprint is built._
+- **PC-112 (#177) — client only, no server change.** New
+  `refreshTodayWeatherChip(wchip, token)` beside `renderToday`:
+  it shows the summary when `getWeatherSummary()` resolves
+  one; otherwise the chip reads "Set location", stays
+  visible, gains the `today-weather-action` class (cursor
+  pointer, ink text, strong border — the same treatment as
+  `.weather-chip.chip-action`), and taps into
+  `setLocationFromSheet()` — the same flow the context
+  sheet's door uses, so a tap is the user's explicit ask,
+  never an auto-prompt. `setLocationFromSheet` now returns
+  its promise, so the chip re-checks once the location
+  settles and shows the weather. The render token guards
+  against updating a chip from an older render.
+  `renderToday` calls the helper instead of inlining the
+  check. 8 new tests in
+  `tests/pc112-today-weather.test.js` (5 behavior + 3 source
+  pins).
+- **PC-113 (#178) — client only, no server change.** New
+  `handleOutfitPhotoError(imgEl, outfit)` beside
+  `handleDisplayPhotoError`: the same rule minus the item
+  fallback (an outfit has no photos[0]) — retry once
+  cache-busted, then the named placeholder via
+  `photoPlaceholderDataUri(outfitDisplayName(outfit))`.
+  `renderOutfitDetail` wires onerror/onload before setting
+  src. 5 new tests in `tests/pc113-outfit-photo.test.js`
+  (3 behavior + 2 source pins). Note: this does not repair
+  the Nov 25 outfit's stored URL — the dialog now shows the
+  named placeholder instead of a broken image; the photo
+  itself stays dead unless the outfit photo is re-derived.
+  One test failed on the first run and was fixed test-side:
+  the placeholder truncates names to 28 characters, so the
+  assertion now expects the truncated form.
+
+Suite: **863 passing, 0 fail** (full gate before deploy; was
+842 at the Sprint 41 gate — +13 new tests in this sprint,
++8 from the intervening OBS-3 commit).
+
+Deployed: hosting release `1797029846899000`
+(2026-12-11T22:57:26Z); live HTML carries
+`refreshTodayWeatherChip` ×3, `handleOutfitPhotoError` ×2,
+`today-weather-action` ×3. No function deploy (client
+only). Audit `scripts/verify-function-secrets.js`: 20
+functions checked, secrets + config clean; only the 12
+known nodejs20 runtimes remain (was 14 — OBS-3 bumped two).
 
 ## Retest
 

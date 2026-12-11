@@ -1192,7 +1192,12 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Effort:** S/M.
 - **Status:** Filed 2026-12-11 (Round 11). Issue #177.
   Investigation complete the same day — cause proven from
-  code.
+  code. In Sprint 42 — **SHIPPED 2026-12-11** (client only:
+  the chip becomes a tappable "Set location" door when no
+  location is available and shows the weather once the
+  location settles; 8 tests; hosting release
+  `1797029846899000`, live markers verified). Awaiting QA
+  Round 12.
 
 ### PC-113: Outfit dialog shows a broken "Outfit photo" image (S) — issue #178
 
@@ -1225,4 +1230,10 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Effort:** S.
 - **Status:** Filed 2026-12-11 (Round 11). Issue #178.
   Investigation complete the same day — cause proven from
-  code + live data.
+  code + live data. In Sprint 42 — **SHIPPED 2026-12-11**
+  (client only: the outfit photo retries once, then shows
+  the named placeholder; 5 tests; hosting release
+  `1797029846899000`, live markers verified). The Nov 25
+  outfit's stored URL stays dead — the dialog now shows the
+  placeholder instead of a broken image. Awaiting QA Round
+  12.

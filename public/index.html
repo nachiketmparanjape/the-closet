@@ -543,6 +543,9 @@
     .today-actions .primary, .today-actions .secondary { width: 100%; }
     .today-date { color: var(--muted); font-size: 13.5px; margin: 0 0 6px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .today-weather { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12.5px; color: var(--muted-strong); background: var(--paper); }
+    /* PC-112: the weather chip becomes a tappable door when no
+       location is available — same treatment as .weather-chip.chip-action. */
+    .today-weather.today-weather-action { cursor: pointer; color: var(--ink); border-color: var(--line-strong); }
     .today-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-md); padding: 18px; margin-top: 16px; }
     .today-eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
     .today-pick-photos { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -3301,6 +3304,30 @@
         if (!imgEl) return;
         delete imgEl.dataset.loadFailedFor;
         delete imgEl.dataset.loadFails;
+      }
+
+      // PC-113: one photo-error rule for the outfit photo in
+      // renderOutfitDetail — the same shape as
+      // handleDisplayPhotoError minus the item fallback (an outfit
+      // has no photos[0] to fall back to). A failed load retries
+      // the same URL once (cache-busted), then shows the named
+      // placeholder, so a genuinely missing outfit photo shows
+      // "Photo missing" + the outfit name, never a broken image.
+      function handleOutfitPhotoError(imgEl, outfit) {
+        if (!imgEl) return;
+        var src = imgEl.getAttribute("src") || "";
+        if (!src || src.indexOf("data:image/svg+xml") === 0) return;
+        var base = src.split("?cb=")[0].split("&cb=")[0];
+        var fails = (imgEl.dataset.loadFailedFor === base)
+          ? (parseInt(imgEl.dataset.loadFails || "0", 10) || 0) : 0;
+        if (fails === 0) {
+          imgEl.dataset.loadFailedFor = base;
+          imgEl.dataset.loadFails = "1";
+          var sep = src.indexOf("?") === -1 ? "?" : "&";
+          imgEl.src = src + sep + "cb=" + Date.now();
+          return;
+        }
+        imgEl.src = photoPlaceholderDataUri(outfit ? outfitDisplayName(outfit) : null);
       }
 
       // PC-34: display URL for a photo — the extracted clean render
@@ -10236,7 +10263,9 @@
         });
       }
       function setLocationFromSheet() {
-        requestPositionNow().then(function (c) {
+        // PC-112: return the promise so a caller (the Today chip)
+        // can re-check the weather once the location settles.
+        return requestPositionNow().then(function (c) {
           positionPromise = null;
           weatherCache = { summary: null, at: 0 };
           if (c) { refreshWeatherChip(); showToast("Location set — your picks now use local weather."); }
@@ -10914,6 +10943,31 @@
         chip.hidden = false;
       }
 
+      // PC-112: the Today weather chip must never silently vanish.
+      // When no location is available the chip becomes a tappable
+      // "Set location" door (the same flow the context sheet's door
+      // uses — a tap is the user's explicit ask, never an
+      // auto-prompt). After the location settles, the chip
+      // re-checks and shows the weather. The render token guards
+      // against updating a chip from an older render.
+      function refreshTodayWeatherChip(wchip, token) {
+        return getWeatherSummary().then(function (s) {
+          if (!wchip || token !== todayState.renderToken) return;
+          if (s) {
+            wchip.textContent = s;
+            wchip.hidden = false;
+            wchip.classList.remove("today-weather-action");
+            wchip.onclick = null;
+            return;
+          }
+          wchip.textContent = "Set location";
+          wchip.hidden = false;
+          wchip.classList.add("today-weather-action");
+          wchip.onclick = function () {
+            setLocationFromSheet().then(function () { refreshTodayWeatherChip(wchip, token); });
+          };
+        });
+      }
       function renderToday() {
         var root = document.getElementById("todayRoot");
         if (!root || !currentUser) return;
@@ -10954,9 +11008,7 @@
         tShop.addEventListener("click", function () { document.getElementById("shopCheckButton").click(); });
         todayActions.appendChild(tShop);
         root.appendChild(todayActions);
-        getWeatherSummary().then(function (s) {
-          if (s && token === todayState.renderToken) { wchip.textContent = s; wchip.hidden = false; }
-        });
+        refreshTodayWeatherChip(wchip, token);
 
         var slot = document.createElement("div");
         root.appendChild(slot);
@@ -12994,8 +13046,12 @@
         document.getElementById("outfitTitle").textContent = outfitDisplayName(o);
 
         // PC-13: the outfit photo, when one was parsed or added.
+        // PC-113: wired like every display photo — a dead URL
+        // retries once, then shows the named placeholder.
         if (o.photoUrl) {
           var oimg = document.createElement("img");
+          oimg.onerror = function () { handleOutfitPhotoError(oimg, o); };
+          oimg.onload = function () { handleDisplayPhotoLoad(oimg); };
           oimg.src = o.photoUrl;
           oimg.alt = "Outfit photo";
           oimg.className = "outfit-photo";
