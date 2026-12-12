@@ -1329,9 +1329,11 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   targets take the darkest chromatic entry within 45° of
   their hue: #112233 → navy, #221111 → burgundy;
   `describeItem` redeployed, hosting release
-  `1797037796929000`, live markers verified). Awaiting
-  QA Round 14 (which also retests PC-115/PC-116
-  through it).
+  `1797037796929000`, live markers verified). Retest
+  2026-12-11 (Round 14): PASS — navy photo named "Navy
+  crew-neck t-shirt" (detected navy #112233), red photo
+  named "Burgundy crew-neck t-shirt" (detected burgundy
+  #221111); neither said black.
 
 ### PC-115: Auto-naming produces wrong, self-contradictory names (M) — issue #180
 
@@ -1372,8 +1374,11 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   navy, #221111 red). No self-contradiction — the name
   agrees with its own detected color — but the detection
   itself collapses dark navy and dark red to black. Root
-  cause filed as PC-117; this card stays open pending that
-  fix.
+  cause filed as PC-117. Retest 2026-12-11 (Round 14,
+  through the PC-117 fix): PASS — both names agree with
+  their detected colors and descriptions (navy/navy;
+  burgundy/burgundy), and the color word is now correct
+  against the photo.
 
 ### PC-116: Duplicate detection flags nearly every upload (M) — issue #181
 
@@ -1417,7 +1422,15 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   PC-115 (both photos detect as black); filed as PC-117.
   (Note: a Round 12 retest line that sat here described
   PC-113's placeholder, not this card — removed in the
-  Round 13 closeout.)
+  Round 13 closeout.) Retest 2026-12-11 (Round 14,
+  through the PC-117 fix): MIXED — (a) PASS: a red tee
+  uploaded while a navy tee exists fires no warning; (b)
+  FAIL: the same navy photo twice fires no warning
+  either, creating a silent duplicate (only a post-hoc
+  toast). Regression against Round 13, where (b) warned;
+  cause unproven from the pass — the Sprint 45 builder
+  verifies it from code. This card stays open carrying
+  the (b) half.
 
 ### PC-114: Typed name at upload is overridden by the AI label (M)
 

@@ -120,4 +120,32 @@ Built and shipped 2026-12-11 (same afternoon as approval).
 
 ## Retest
 
-- _To be filled by QA Round 14._
+QA Round 14, 2026-12-11 (pass 5:27–5:32 PM PST, 4 min,
+sprint-triggered; the round first stalled ~17 min at
+Google 2-Step Verification on the founder's phone
+browser, which has no saved session, then moved to the
+cloud browser): **2 pass, 1 mixed.**
+
+- **PC-117 — PASS.** Navy photo named "Navy crew-neck
+  t-shirt" (detected navy #112233); red photo named
+  "Burgundy crew-neck t-shirt" (detected burgundy
+  #221111). Neither said black.
+- **PC-115 — PASS.** Both names agree with their detected
+  colors and descriptions (navy/navy; burgundy/burgundy).
+- **PC-116 — MIXED.** (a) PASS: a red tee uploaded while
+  a navy tee exists fires no warning. (b) FAIL: the same
+  navy photo twice fires no warning either, creating a
+  silent duplicate (only a post-hoc toast). Regression
+  against Round 13, where (b) warned; cause unproven from
+  the pass — the Sprint 45 builder verifies it from code.
+  PC-116 stays open carrying the (b) half; no new card,
+  per the loop's failed-retest rule.
+- 3 P2s parked: trip save silently fails for an
+  unrecognized destination; AI renders failed on both
+  dark test tees (wrong color, stopped retrying); the
+  duplicate navy's stored name differed from the add
+  dialog ("t-shirt" → "tee").
+- Smoke passed; cleanup verified (72 pieces, 10 outfits,
+  0 trips; Nov 25 wear intact; Olive joggers untouched).
+  Full report:
+  `~/workspace/goals/one-man-studio-operating-system/hidden_files/qa-rounds/2026-12-11-round14.md`.
