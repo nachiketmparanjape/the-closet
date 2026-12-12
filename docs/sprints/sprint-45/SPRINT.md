@@ -112,4 +112,26 @@ Built and shipped 2026-12-12 (approved the same morning).
 
 ## Retest
 
-- _To be filled by QA Round 15._
+QA Round 15, 2026-12-12 (11:51–11:56 AM PST, 5 min,
+sprint-triggered, cloud browser): **PASS — all three
+checks.**
+
+- **PC-116(b) — PASS.** The same navy photo twice fires
+  "PHOTO ALREADY ON FILE?" again (on "Upload piece";
+  Cancel tapped, count stayed 73). The Round 14 failure
+  is fixed.
+- **PC-116(a) — PASS.** The burgundy tee against the
+  navy tee uploads with no dialog (73→74).
+- **Bulk guard — PASS.** The bar flagged the navy file
+  (and the red, already added in the sequence); Skip
+  left the count at 74 with "Nothing left to add".
+- 4 P2s parked: the stylist's first attempt errored and
+  needed a manual re-send; the burgundy tee's item name
+  read "Navy crew-neck t-shirt" (possibly a stale name
+  from the cancelled duplicate form); the burgundy tee's
+  AI render failed on wrong colour; the Today worn
+  banner lags until navigation.
+- Smoke passed; cleanup verified (72 pieces, 10 outfits,
+  0 trips; Nov 25 wear intact; Olive joggers untouched).
+  Full report:
+  `~/workspace/goals/one-man-studio-operating-system/hidden_files/qa-rounds/2026-12-12-round15.md`.

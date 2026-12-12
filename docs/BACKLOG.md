@@ -1434,8 +1434,11 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   failures reported instead of swallowed; a
   color-suppressed match is logged as `dupeSuppressed`;
   hosting release `1797105043312000`, live markers
-  verified). Awaiting QA Round 15. This card stays open
-  carrying the (b) half until the retest passes.
+  verified). Retest 2026-12-12 (Round 15): PASS — (b)
+  the same navy photo twice fires "PHOTO ALREADY ON
+  FILE?" again; (a) the burgundy tee against the navy
+  tee stays quiet; the bulk guard flags the navy file.
+  Both halves verified.
 
 ### PC-114: Typed name at upload is overridden by the AI label (M)
 
