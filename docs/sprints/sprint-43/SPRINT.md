@@ -132,4 +132,34 @@ Built and shipped 2026-12-11 (same afternoon as approval).
 
 ## Retest
 
-- _To be filled by QA Round 13._
+QA Round 13, 2026-12-11 (4:43–4:52 PM PST, 8 min,
+sprint-triggered): **1 pass, 1 fail, 1 split.**
+
+- **PC-114 — PASS.** Typed "QA R13 Typed Name" shows on
+  the card caption, the detail heading, and the edit field
+  at once and after the heal (~3 and ~6 min later); the AI
+  label never overwrote it.
+- **PC-115 — FAIL.** The "Dark brown"/"Brown" words are
+  gone, but navy and red photos are both still named
+  "Black" (detected black #112233 navy, #221111 red). No
+  self-contradiction — the name agrees with its own
+  detected color — but the detection itself collapses dark
+  navy and dark red to black.
+- **PC-116 — SPLIT.** (a) FAIL: a clearly red tee still
+  fires the duplicate warning against a navy tee; (b)
+  PASS: the same navy photo twice still warns.
+- Likely shared root cause (inference from the observed
+  detected colors, not a code proof): both photos detect
+  as black, so the grounded name and the color-agreement
+  check both inherit the error. Filed as **PC-117**
+  (dark-color detection collapses navy and red to black);
+  PC-115 and PC-116 stay open pending that fix.
+- 2 P2s parked: AI render quality on the test items
+  (wrong-shape toast; the duplicate navy's render
+  recolored it black) and non-deterministic auto-naming
+  (the identical navy photo got "t-shirt" once, "tee"
+  the second time).
+- Smoke passed; cleanup verified (72 pieces, 10 outfits,
+  0 trips; Nov 25 wear intact; Olive joggers untouched).
+  Full report:
+  `~/workspace/goals/one-man-studio-operating-system/hidden_files/qa-rounds/2026-12-11-round13.md`.

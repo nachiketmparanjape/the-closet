@@ -1282,7 +1282,41 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   wins for the card label at single-add save; `nameSource`
   recorded on every save; the heal never overwrites a
   user-set name; hosting release `1797036156462000`, live
-  markers verified). Awaiting QA Round 13.
+  markers verified). Retest 2026-12-11 (Round 13): PASS —
+  typed "QA R13 Typed Name" shows on the card caption, the
+  detail heading, and the edit field at once and after the
+  heal (~3 and ~6 min later); the AI label never overwrote
+  it.
+
+### PC-117: Dark-color detection collapses navy and red to black (M) — issue #192
+
+- **Origin:** QA round, 2026-12-11 (Sprint 43), scope
+  capture. Round 13 retest: a navy photo detected black
+  #112233 and a red photo detected black #221111, so the
+  grounded auto-name said "Black" for both (PC-115 retest
+  failure) and the color-agreement duplicate check agreed
+  (PC-116(a) false warning).
+- **Problem:** the Sprint 43 fixes (PC-115 name grounding,
+  PC-116 color agreement) both sit on top of the measured
+  color — and the measured color is wrong for dark colors.
+  Dark navy and dark red both collapse to the "black"
+  family, so every layer above the detection inherits the
+  error. The cause is an inference from the observed
+  detected colors, not a code proof — the builder verifies
+  it from code (palette / dominant-color family mapping)
+  before cutting.
+- **In scope:** the measured color must distinguish dark
+  navy from black and dark red from black, so the grounded
+  name and the color-agreement check see the real color.
+  Fix in the detection layer, not in the name repair or
+  the duplicate gate.
+- **Done looks like:** a navy photo detects as navy (the
+  name says navy, not black); a red photo detects as red;
+  a red tee does not warn as a duplicate of a navy tee;
+  the same piece twice still warns.
+- **Effort:** M.
+- **Status:** Filed 2026-12-11 (Round 13). Issue #192.
+  Awaiting Sprint 44.
 
 ### PC-115: Auto-naming produces wrong, self-contradictory names (M) — issue #180
 
@@ -1317,7 +1351,14 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   server grounds the prompt and repairs a mismatched
   leading color word; `describeItem` redeployed on
   nodejs22; hosting release `1797036156462000`, live markers
-  verified). Awaiting QA Round 13.
+  verified). Retest 2026-12-11 (Round 13): FAIL — the "Dark
+  brown"/"Brown" words are gone, but navy and red photos
+  are both still named "Black" (detected black #112233
+  navy, #221111 red). No self-contradiction — the name
+  agrees with its own detected color — but the detection
+  itself collapses dark navy and dark red to black. Root
+  cause filed as PC-117; this card stays open pending that
+  fix.
 
 ### PC-116: Duplicate detection flags nearly every upload (M) — issue #181
 
@@ -1354,11 +1395,14 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   duplicate detectors require primary color families to
   agree; unknown on either side never blocks; hosting
   release `1797036156462000`, live markers verified).
-  Awaiting QA Round 13. Retest 2026-12-11 (Round 12): PASS — the Nov 25
-  outfit dialog shows the named "Photo missing" placeholder
-  (large, with the outfit name beneath); the outfit card
-  thumbnail shows the same small placeholder. No
-  broken-image icon in either place.
+  Retest 2026-12-11 (Round 13): SPLIT — (a) FAIL: a clearly
+  red tee still fires the duplicate warning against a navy
+  tee ("PHOTO ALREADY ON FILE?"); (b) PASS: the same navy
+  photo twice still warns. Likely shared root cause with
+  PC-115 (both photos detect as black); filed as PC-117.
+  (Note: a Round 12 retest line that sat here described
+  PC-113's placeholder, not this card — removed in the
+  Round 13 closeout.)
 
 ### PC-114: Typed name at upload is overridden by the AI label (M)
 
