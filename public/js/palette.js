@@ -10,7 +10,7 @@
 // to the nearest family by hex. Old free-text names map through aliases.
 //
 // Mirrored at public/js/palette.js for the client. Regenerate after edits:
-//   node -e "const fs=require('fs');let s=fs.readFileSync('functions/palette.js','utf8').replace('\"use strict\";','').replace(/module\.exports = .*;/,'');fs.writeFileSync('public/js/palette.js','// GENERATED from functions/palette.js — do not edit by hand.\n// (tests/palette-sync.test.js fails if the two drift.)\n(function (global) {\n\"use strict\";\n'+s+'\n  global.Palette = { PALETTE: PALETTE, PALETTE_NAMES: PALETTE_NAMES, COLOR_ALIASES: COLOR_ALIASES, canonicalName: canonicalName, nearestFamily: nearestFamily, brandKey: brandKey };\n})(typeof window !== \"undefined\" ? window : globalThis);\n')"
+//   node -e "const fs=require('fs');let s=fs.readFileSync('functions/palette.js','utf8').replace('\"use strict\";','').replace(/module\.exports = .*;/,'');fs.writeFileSync('public/js/palette.js','// GENERATED from functions/palette.js — do not edit by hand.\n// (tests/palette-sync.test.js fails if the two drift.)\n(function (global) {\n\"use strict\";\n'+s+'\n  global.Palette = { PALETTE: PALETTE, PALETTE_NAMES: PALETTE_NAMES, COLOR_ALIASES: COLOR_ALIASES, canonicalName: canonicalName, nearestFamily: nearestFamily, hexToOklch: hexToOklch, oklchDistance: oklchDistance, brandKey: brandKey };\n})(typeof window !== \"undefined\" ? window : globalThis);\n')"
 // tests/palette-sync.test.js enforces the two stay identical.
 
 
@@ -95,6 +95,10 @@ function canonicalName(raw) {
   return COLOR_ALIASES[key] || null;
 }
 
+// Achromatic palette entries — no hue to match on (PC-117: a dark
+// chromatic target must never match one of these).
+const ACHROMATIC = ["black", "charcoal", "grey", "light grey", "white"];
+
 // Nearest palette family for a hex (user-picked colors). Null when unusable.
 // Sprint 5: distance is measured in OKLCH (perceptually uniform) — RGB
 // distance calls dark navy and black "close" and can't tell mustard from
@@ -102,6 +106,32 @@ function canonicalName(raw) {
 function nearestFamily(hex) {
   const target = hexToOklch(hex);
   if (!target) return null;
+  // PC-117: a very dark color with real chroma is not black. The
+  // OKLCH distance lets lightness dominate, and the hue term is
+  // weighted by the *minimum* chroma — black's chroma is near zero,
+  // so the hue that distinguishes navy from black is weighted away
+  // and black wins on lightness alone. (With black excluded, the
+  // same distance would pick navy for both, because navy is the
+  // palette's darkest chromatic entry.) A person calls a very dark
+  // blue "navy" and a very dark red "burgundy": the darkest entry
+  // of the target's hue family. So for a dark chromatic target,
+  // take the darkest chromatic palette entry within 45 degrees of
+  // the target's hue. Everything else keeps the plain nearest
+  // match — true black (chroma ~0.004) still maps to black.
+  if (target.L < 0.35 && target.C >= 0.02) {
+    let best = null;
+    let bestL = Infinity;
+    for (const p of PALETTE) {
+      if (ACHROMATIC.indexOf(p.name) !== -1) continue;
+      const h = hexToOklch(p.hex).H;
+      let dH = Math.abs(target.H - h);
+      if (dH > 180) dH = 360 - dH;
+      if (dH > 45) continue;
+      const L = hexToOklch(p.hex).L;
+      if (L < bestL) { bestL = L; best = p.name; }
+    }
+    if (best) return best;
+  }
   let best = null;
   let bestDist = Infinity;
   for (const p of PALETTE) {

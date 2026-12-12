@@ -1301,22 +1301,37 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   color — and the measured color is wrong for dark colors.
   Dark navy and dark red both collapse to the "black"
   family, so every layer above the detection inherits the
-  error. The cause is an inference from the observed
-  detected colors, not a code proof — the builder verifies
-  it from code (palette / dominant-color family mapping)
-  before cutting.
+  error. Cause PROVEN from code + computation (2026-12-11,
+  Sprint 44 build): `dominantColor` is fine — it returns
+  genuine garment pixels. The collapse is in
+  `nearestFamily` (`functions/palette.js`): the OKLCH
+  distance lets lightness dominate, and the hue term is
+  weighted by the *minimum* chroma — black's chroma is
+  near zero, so the hue that distinguishes navy from black
+  is weighted away and black wins on lightness alone. Fix:
+  for a dark chromatic target (L < 0.35, C ≥ 0.02), take
+  the darkest chromatic palette entry within 45° of the
+  target's hue — a very dark blue is navy, a very dark red
+  is burgundy.
 - **In scope:** the measured color must distinguish dark
   navy from black and dark red from black, so the grounded
   name and the color-agreement check see the real color.
   Fix in the detection layer, not in the name repair or
   the duplicate gate.
 - **Done looks like:** a navy photo detects as navy (the
-  name says navy, not black); a red photo detects as red;
+  name says navy, not black); a red photo detects as a red
+  — burgundy for a very dark red, the correct shade name;
   a red tee does not warn as a duplicate of a navy tee;
   the same piece twice still warns.
 - **Effort:** M.
 - **Status:** Filed 2026-12-11 (Round 13). Issue #192.
-  Awaiting Sprint 44.
+  In Sprint 44 — **SHIPPED 2026-12-11** (dark chromatic
+  targets take the darkest chromatic entry within 45° of
+  their hue: #112233 → navy, #221111 → burgundy;
+  `describeItem` redeployed, hosting release
+  `1797037796929000`, live markers verified). Awaiting
+  QA Round 14 (which also retests PC-115/PC-116
+  through it).
 
 ### PC-115: Auto-naming produces wrong, self-contradictory names (M) — issue #180
 
