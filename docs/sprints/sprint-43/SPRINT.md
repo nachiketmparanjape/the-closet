@@ -2,7 +2,7 @@
 
 ## Status
 
-PROPOSED — awaiting founder approval.
+APPROVED — building (founder approved 2026-12-11).
 
 ## Scope
 
@@ -80,7 +80,55 @@ founder phone check.
 
 ## Build results
 
-- _To be filled when the sprint is built._
+Built and shipped 2026-12-11 (same afternoon as approval).
+
+- **PC-114 (#179):** the single-add save writes the typed
+  name to `shortName` too when the user typed one
+  (`nameTouched`, tracked on the name field's `input` event
+  like `categoryTouched`); the AI label is only the fallback
+  when the field is empty. Every save records `nameSource`
+  (`"user"` / `"ai"`; edit-dialog save marks `"user"`, bulk
+  marks `"ai"`), and the heal path writes the AI's name only
+  through `healNameFields(it, ai)`, which returns null for a
+  user-set name. DATA_MODEL.md documents `nameSource` and
+  `shortName`.
+- **PC-115 (#180):** the measured dominant color is passed
+  into every `describeItem` call as `dominantHex` (single
+  add measures it from the downscaled image before the call;
+  bulk passes the color measured just above its call; the
+  heal passes the stored color). The server grounds the
+  prompt in the measured family and repairs a mismatched
+  leading color word at parse time (`repairNameColor` in
+  `functions/describe.js`: "Dark brown" + navy → "Navy";
+  "Dark navy" + navy stays; a name with no color word is
+  untouched). The callable validates `dominantHex` as a hex
+  before passing it on.
+- **PC-116 (#181):** all three duplicate detectors require
+  color agreement now. The file's dominant color family is
+  stashed wherever its pHash is (`stashPHashes`, the
+  add-photos flow, the chat-attach flow); `existingPHashes`
+  carries each item's primary color family; `findPhotoDupe`
+  and `findQueuedDupes` keep scanning past a color mismatch
+  instead of returning it; `findEmbeddingDupe` takes the
+  saved colors (via `requestPhotoRender`) and falls back to
+  the wardrobe snapshot. Unknown on either side never blocks
+  a proposal.
+- **Tests:** 37 new — `functions/describe.test.js` (11: the
+  Round 12 name cases + prompt-grounding and callable pins),
+  `tests/pc114-typed-name.test.js` (8), `tests/pc115-name-
+  color.test.js` (3 pins), `tests/pc116-duplicate-
+  color.test.js` (15).
+- **Full gate: 900 passing, 0 fail** (was 863 at the Sprint
+  42 gate; +37 new).
+- **Deployed:** `describeItem` via `deploy-update.js` (the
+  function update also bumped it nodejs20 → nodejs22; the
+  fleet audit now lists **11** nodejs20 runtimes, down from
+  12, with no secret or config mismatches) and hosting
+  release `1797036156462000` (2026-12-12T00:42:36Z); live
+  markers verified on the first fetch: `healNameFields` ×2,
+  `nameTouched` ×5, `primaryColorFamily` ×5,
+  `findEmbeddingDupe` ×2. No other function deploy (client +
+  describeItem only).
 
 ## Retest
 

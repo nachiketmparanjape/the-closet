@@ -145,6 +145,8 @@ flowchart LR
 | Field | Type | Notes |
 |---|---|---|
 | `name` | text | AI-suggested at upload; yours once confirmed |
+| `shortName` | text | The card label (NAMING-1) — every display surface reads `shortName || name` |
+| `nameSource` | `"user"` or `"ai"` | Who named the piece (PC-114, Sprint 43). A typed name at upload is `"user"` and wins for the card label; the describeItem heal never overwrites a `"user"` name. Absent on older items, which the heal treats as `"ai"`. |
 | `category` | fixed list | Same authority rule |
 | `colors` | up to 3 entries | The palette — see its own table below. Replaces the v1 single `color`. |
 | `pattern`, `fit`, `fabricGuess`, `formality`, `warmth` | text / scale | AI-filled at upload, top-level and editable (moved out of the raw cache in v2) |
@@ -186,7 +188,8 @@ One photo entry also carries its cutout and its embedding:
 |---|---|---|
 | `renderUrl` / `renderStoragePath` | text | The clean cutout render (garment only, standard shape). Display surfaces show the render when one has passed the quality gate, else the original photo. |
 | `renderStatus` | `passed`, `pending_review`, `failed`, or nothing | The review gate (PC-58): a render sits in `pending_review` until approved. |
-| `renderEmbedding` | 1408 numbers, or nothing | The garment embedding, computed once from the clean render (`embedImage` in `functions/extract.js`, multimodalembedding@001; shipped 2026-11-04, PC-56). The client compares a new render against existing items (cosine ≥ 0.85) and proposes "Looks like your X — same piece?" It never auto-merges; it soft-fails to null. |
+| `renderEmbedding` | 1408 numbers, or nothing | The garment embedding, computed once from the clean render (`embedImage` in `functions/extract.js`, multimodalembedding@001; shipped 2026-11-04, PC-56). The client compares a new render against existing items (cosine ≥ 0.85) and proposes "Looks like your X — same piece?" — since Sprint 43 (PC-116) the proposal also requires the primary color families to agree. It never auto-merges; it soft-fails to null. |
+| `phash` | text, or nothing | The photo's perceptual hash (grayscale, 16 hex chars) — the submit-time and bulk duplicate checks compare it (distance ≤ 5). Since Sprint 43 (PC-116) those checks also require the primary color families to agree. |
 | `photoQuality` | object | `frameShare` + `sourceLongEdge` + `tooSmall` — the too-small warning (PC-59). |
 
 The `standardization` object on the item tracks the AI render of the

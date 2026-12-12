@@ -2087,6 +2087,7 @@
       var uploadPalette = [];    // PC-8: working palette for the upload form
       var detailPalette = [];    // PC-8: working palette for the detail view
       var categoryTouched = false; // PC-8 follow-up: don't let a late AI reply override the user's pick
+      var nameTouched = false; // PC-114: the user typed the name — the typed name wins for the card label too
 
       function renderUploadPalette() {
         renderPaletteChips(uploadPalChips, uploadPalette, renderUploadPalette);
@@ -2253,6 +2254,11 @@
       });
       document.getElementById("categoryInput").addEventListener("change", function () {
         categoryTouched = true;
+      });
+      // PC-114: a typed name is the user's, not the AI's — track it
+      // so the save can prefer it for the card label.
+      document.getElementById("nameInput").addEventListener("input", function () {
+        nameTouched = true;
       });
 
       // UX-15: one sheet system. openOverlay/closeOverlay manage
@@ -3374,7 +3380,7 @@
       // phash is computed from the original at selection time and is
       // never touched here. Callers fire this for the item's FIRST
       // photo only — every display surface renders photos[0].
-      function requestPhotoRender(itemId, storagePath) {
+      function requestPhotoRender(itemId, storagePath, colors) {
         if (!functions || !currentUser || !itemId || !storagePath) return;
         functions.httpsCallable("extractGarment")({ storagePath: storagePath }).then(function (res) {
           var d = (res && res.data) || {};
@@ -3413,7 +3419,9 @@
               // Propose only — never auto-merge. The user confirms or
               // dismisses from the toast.
               if (Array.isArray(d.renderEmbedding) && d.renderEmbedding.length) {
-                var dupe = findEmbeddingDupe(d.renderEmbedding, itemId);
+                // PC-116: the saved colors ride along so the
+                // duplicate proposal can require color agreement.
+                var dupe = findEmbeddingDupe(d.renderEmbedding, itemId, colors);
                 if (dupe) {
                   showToast("Looks like your " + dupe.itemName + " — same piece? Open it to compare.");
                 }
@@ -3729,6 +3737,12 @@
         Promise.all(files.map(function (file) {
           return loadImageFile(file).then(function (img) {
             try { file._phash = computePHash(img); } catch (e) {}
+            // PC-116: the file's dominant color family, for the
+            // duplicate check's color agreement.
+            try {
+              var hex = dominantColor(img);
+              file._colorFamily = (hex && window.Palette) ? window.Palette.nearestFamily(hex) : null;
+            } catch (e) {}
           }).catch(function () {});
         })).then(function () {
           var dupe = findPhotoDupe(files);
@@ -3759,7 +3773,7 @@
               // PC-34 scope: extraction runs for the item's first
               // photo only — fire just when this batch BECAME the
               // first photo (the item had none before).
-              if (!existing.length && newPhotos.length) requestPhotoRender(activeItem.id, newPhotos[0].storagePath);
+              if (!existing.length && newPhotos.length) requestPhotoRender(activeItem.id, newPhotos[0].storagePath, activeItem.colors);
               addBtn.disabled = false;
               showToast("Photo added.");
             }).catch(function (error) {
@@ -4679,6 +4693,9 @@
         itemDocRef().update({
           name: itemNameInput.value.trim(),
           shortName: capShortName(itemNameInput.value.trim()),
+          // PC-114: an edited name is the user's — the heal must
+          // not replace it later.
+          nameSource: "user",
           category: itemCategoryInput.value,
           colors: detailPalette,
           description: itemDescInput.value.trim(),
@@ -5032,6 +5049,14 @@
       // permanent again. Legacy zombies (the literal name with
       // no ai block) count as flagged too.
       var healAttempted = {};
+      // PC-114: the heal re-describes an unnamed item — but a name
+      // the user typed is theirs, not the AI's to replace. Returns
+      // the name fields for the heal update, or null when the item's
+      // name is user-set.
+      function healNameFields(item, ai) {
+        if (item && item.nameSource === "user") return null;
+        return { name: ai.name, shortName: ai.shortName || capShortName(ai.name) };
+      }
       function healOneItem(it) {
         var url = it.imageUrl || (it.photos && it.photos[0] && it.photos[0].url);
         if (!url || !functions) return Promise.resolve();
@@ -5040,16 +5065,16 @@
           .then(function (img) { return downscaleImage(img); })
           .then(function (d) {
             return functions.httpsCallable("describeItem")({
-              imageBase64: d.base64, mimeType: d.mimeType, photoIds: ["heal"]
+              imageBase64: d.base64, mimeType: d.mimeType, photoIds: ["heal"],
+              // PC-115: ground the re-describe in the stored color.
+              dominantHex: (it.colors && it.colors[0] && it.colors[0].hex) || undefined
             });
           })
           .then(function (res) {
             var ai = res.data || null;
             if (!ai || !ai.name) return;
             var v2 = buildV2Fields(ai, (it.colors && it.colors[0] && it.colors[0].hex) || "#5c6673");
-            return db.collection("users").doc(currentUser.uid).collection("items").doc(it.id).update({
-              name: ai.name,
-              shortName: ai.shortName || capShortName(ai.name),
+            var healUpdate = {
               category: ai.category || it.category || "Other",
               colors: (v2.colors && v2.colors.length) ? v2.colors : (it.colors || []),
               description: v2.description,
@@ -5064,7 +5089,12 @@
               styleTags: v2.styleTags,
               ai: ai,
               needsAi: false
-            });
+            };
+            // PC-114: a user-set name stays — the heal writes the
+            // AI's name only when the item has no user-set name.
+            var nameFields = healNameFields(it, ai);
+            if (nameFields) { healUpdate.name = nameFields.name; healUpdate.shortName = nameFields.shortName; }
+            return db.collection("users").doc(currentUser.uid).collection("items").doc(it.id).update(healUpdate);
           })
           .catch(function (err) { reportError("healUnnamedItems", err); });
       }
@@ -5261,11 +5291,25 @@
         }
         return phashFromGray(g);
       }
+      // PC-116: an item's primary color family, for the duplicate
+      // proposal's color-agreement check. Null when the item has
+      // no usable color — unknown never blocks a proposal.
+      function primaryColorFamily(colors) {
+        if (!Array.isArray(colors) || !colors.length) return null;
+        var primary = null;
+        for (var i = 0; i < colors.length; i++) {
+          if (colors[i] && colors[i].primary) { primary = colors[i]; break; }
+        }
+        var c = primary || colors[0];
+        return (c && c.family) || null;
+      }
       function existingPHashes() {
         var out = [];
         (allItems || []).forEach(function (it) {
           (it.photos || []).forEach(function (p) {
-            if (p && p.phash) out.push({ hash: p.phash, itemId: it.id, itemName: it.name || "an item" });
+            // PC-116: the item's primary color family rides along
+            // so the duplicate check can require color agreement.
+            if (p && p.phash) out.push({ hash: p.phash, itemId: it.id, itemName: it.name || "an item", family: primaryColorFamily(it.colors) });
           });
         });
         return out;
@@ -5278,7 +5322,15 @@
           if (!h) continue;
           for (var i = 0; i < existing.length; i++) {
             if (phashDistance(h, existing[i].hash) <= PHASH_THRESHOLD) {
-              return { fileIndex: f, itemId: existing[i].itemId, itemName: existing[i].itemName };
+              // PC-116: same shape is not the same piece — the
+              // colors must agree too. Unknown on either side does
+              // not block the proposal; keep scanning past a
+              // color mismatch instead of returning it.
+              var fam = files[f]._colorFamily || null;
+              var efam = existing[i].family || null;
+              if (!fam || !efam || fam === efam) {
+                return { fileIndex: f, itemId: existing[i].itemId, itemName: existing[i].itemName };
+              }
             }
           }
         }
@@ -5302,11 +5354,24 @@
         if (!na || !nb) return 0;
         return dot / (Math.sqrt(na) * Math.sqrt(nb));
       }
-      function findEmbeddingDupe(embedding, excludeItemId) {
+      function findEmbeddingDupe(embedding, excludeItemId, itemColors) {
         if (!Array.isArray(embedding) || !embedding.length) return null;
+        // PC-116: the new piece's color family — from the caller
+        // when it has the saved colors, else from the wardrobe
+        // snapshot. A similar shape in a different color is a
+        // different piece, so the colors must agree too. Unknown
+        // on either side does not block the proposal.
+        var ownFamily = primaryColorFamily(itemColors);
+        if (!ownFamily) {
+          var self = null;
+          (allItems || []).forEach(function (it) { if (it.id === excludeItemId) self = it; });
+          ownFamily = self ? primaryColorFamily(self.colors) : null;
+        }
         var best = null;
         (allItems || []).forEach(function (it) {
           if (it.id === excludeItemId) return;
+          var candFamily = primaryColorFamily(it.colors);
+          if (ownFamily && candFamily && ownFamily !== candFamily) return;
           (it.photos || []).forEach(function (p) {
             if (!p || !Array.isArray(p.renderEmbedding)) return;
             var score = cosineSimilarity(embedding, p.renderEmbedding);
@@ -5322,6 +5387,12 @@
           if (file._phash || file.type.indexOf("image/") !== 0) return;
           loadImageFile(file).then(function (img) {
             try { file._phash = computePHash(img); } catch (e) {}
+            // PC-116: the file's dominant color family, for the
+            // duplicate check's color agreement.
+            try {
+              var hex = dominantColor(img);
+              file._colorFamily = (hex && window.Palette) ? window.Palette.nearestFamily(hex) : null;
+            } catch (e) {}
           }).catch(function () {});
         });
       }
@@ -5398,10 +5469,29 @@
         box.hidden = false;
         downscaleForAI(file).then(function (img) {
           if (myId !== aiRequestId) return null;
-          return functions.httpsCallable("describeItem")({
-            imageBase64: img.base64,
-            mimeType: img.mimeType,
-            photoIds: [file.name] // v2 ai metadata: which photo was analyzed
+          // PC-115: ground the naming in the measured dominant
+          // color (pixel analysis) so the AI's name cannot
+          // contradict the photo's actual color. The downscaled
+          // image is decoded once more for the color read; a
+          // failure falls back to the ungrounded call.
+          return new Promise(function (resolve) {
+            var im = new Image();
+            im.onload = function () {
+              var hex = null;
+              try { hex = dominantColor(im); } catch (e) {}
+              resolve(hex);
+            };
+            im.onerror = function () { resolve(null); };
+            im.src = "data:" + img.mimeType + ";base64," + img.base64;
+          }).then(function (hex) {
+            if (myId !== aiRequestId) return null;
+            var params = {
+              imageBase64: img.base64,
+              mimeType: img.mimeType,
+              photoIds: [file.name] // v2 ai metadata: which photo was analyzed
+            };
+            if (hex) params.dominantHex = hex;
+            return functions.httpsCallable("describeItem")(params);
           });
         }).then(function (result) {
           if (!result || myId !== aiRequestId) return;
@@ -5465,6 +5555,7 @@
         setPalette(uploadPalette, []);
         renderUploadPalette();
         categoryTouched = false;
+        nameTouched = false;
         document.getElementById("aiSuggest").hidden = true;
         photoPreview.textContent = "";
         photoPreview.hidden = true;
@@ -5566,9 +5657,14 @@
           // PC-8: v2 doc — top-level editable fields pre-filled from the AI
           // (or safe defaults). The v1 `color` field is no longer written.
           var v2 = buildV2Fields(aiSuggestion, document.getElementById("colorInput").value);
+          var typedName = document.getElementById("nameInput").value.trim();
           var doc = {
-            name: document.getElementById("nameInput").value.trim(),
-            shortName: (aiSuggestion && aiSuggestion.shortName) || capShortName(document.getElementById("nameInput").value.trim()),
+            name: typedName,
+            // PC-114: the typed name wins for the card label too —
+            // the AI label is only the fallback when the user typed
+            // nothing (or cleared the field).
+            shortName: (nameTouched && typedName) ? capShortName(typedName) : ((aiSuggestion && aiSuggestion.shortName) || capShortName(typedName)),
+            nameSource: (nameTouched && typedName) ? "user" : "ai",
             category: document.getElementById("categoryInput").value,
             imageUrl: photos[0].url,
             storagePath: photos[0].storagePath,
@@ -5604,7 +5700,7 @@
             closeOverlay(uploadOverlay);
             showToast("Piece added to your wardrobe.");
             // PC-34 scope: first photo only (every surface shows photos[0]).
-            if (photos.length) requestPhotoRender(docRef.id, photos[0].storagePath);
+            if (photos.length) requestPhotoRender(docRef.id, photos[0].storagePath, doc.colors);
             // PC-106: the item exists now — start its AI version.
             requestStandardization(docRef.id);
             maybeNudgeUpgrade();
@@ -5753,7 +5849,10 @@
                   return functions.httpsCallable("describeItem")({
                     imageBase64: d.base64,
                     mimeType: d.mimeType,
-                    photoIds: [file.name] // v2 ai metadata
+                    photoIds: [file.name], // v2 ai metadata
+                    // PC-115: the color was measured just above —
+                    // ground the naming in it.
+                    dominantHex: color || undefined
                   });
                 }).then(function (res) { return res.data || null; }).catch(function () { return null; })
               : Promise.resolve(null);
@@ -5767,6 +5866,9 @@
           var doc = {
             name: (r.ai && r.ai.name) || "Untitled item",
             shortName: (r.ai && r.ai.shortName) || capShortName((r.ai && r.ai.name) || ""),
+            // PC-114: bulk has no typed name — the AI name is the
+            // only name, so the heal may replace it later.
+            nameSource: "ai",
             category: (r.ai && r.ai.category) || "Other",
             imageUrl: r.imageUrl,
             storagePath: storagePath,
@@ -5786,7 +5888,7 @@
           // placeholder — flag it and the app re-describes on a
           // later load until it lands.
           if (!r.ai) doc.needsAi = true;
-          return docRef.set(doc).then(function () { requestPhotoRender(docRef.id, storagePath); requestStandardization(docRef.id); });
+          return docRef.set(doc).then(function () { requestPhotoRender(docRef.id, storagePath, doc.colors); requestStandardization(docRef.id); });
         }).catch(function (err) {
           if (uploaded) { storage.ref().child(storagePath).delete().catch(function () {}); }
           throw err;
@@ -5844,8 +5946,15 @@
           if (job.status !== "queued" || !job.file._phash) return;
           for (var i = 0; i < existing.length; i++) {
             if (phashDistance(job.file._phash, existing[i].hash) <= PHASH_THRESHOLD) {
-              out.push({ job: job, itemName: existing[i].itemName });
-              break;
+              // PC-116: same shape is not the same piece — the
+              // colors must agree too. Unknown on either side does
+              // not block; keep scanning past a color mismatch.
+              var fam = job.file._colorFamily || null;
+              var efam = existing[i].family || null;
+              if (!fam || !efam || fam === efam) {
+                out.push({ job: job, itemName: existing[i].itemName });
+                break;
+              }
             }
           }
         });
@@ -13915,7 +14024,9 @@
           var analysis = vals[0] || {}, url = vals[1];
           // Generic dedup (PC-19): this photo already in the wardrobe?
           // Link the existing item instead of creating a duplicate.
-          var dupe = analysis.phash ? findPhotoDupe([{ _phash: analysis.phash }]) : null;
+          // PC-116: the measured color rides along so a same-shape,
+          // different-color photo is not flagged as a duplicate.
+          var dupe = analysis.phash ? findPhotoDupe([{ _phash: analysis.phash, _colorFamily: (analysis.color && window.Palette) ? window.Palette.nearestFamily(analysis.color) : null }]) : null;
           if (dupe) {
             // Photo already in the wardrobe — drop the just-uploaded copy.
             storage.ref().child(newPath).delete().catch(function () {});

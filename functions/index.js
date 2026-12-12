@@ -161,7 +161,13 @@ exports.describeItem = onCall(
         ? data.photoIds.filter((p) => typeof p === "string").slice(0, 4)
         : [];
       usageBase.refId = photoIds[0] || data.storagePath || null;
-      const result = await describeImage(buffer, mimeType, photoIds, aiTracker.hooks);
+      // PC-115: the client's measured dominant color (pixel
+      // analysis) grounds the model's name — validated as a hex,
+      // anything else is ignored, never trusted blind.
+      const dominantHex = typeof data.dominantHex === "string" && /^#[0-9a-f]{6}$/i.test(data.dominantHex)
+        ? data.dominantHex
+        : null;
+      const result = await describeImage(buffer, mimeType, photoIds, aiTracker.hooks, dominantHex);
       await flushAiUsage(recordUsage, usageBase, aiTracker.calls, { ok: true });
       return finish("describeItem", correlationId, uid, start, result);
     } catch (err) {

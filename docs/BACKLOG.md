@@ -1278,7 +1278,11 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Effort:** M.
 - **Status:** Filed 2026-12-11 (Round 12). Issue #179.
   Investigation complete the same day — cause proven from
-  code.
+  code. In Sprint 43 — **SHIPPED 2026-12-11** (typed name
+  wins for the card label at single-add save; `nameSource`
+  recorded on every save; the heal never overwrites a
+  user-set name; hosting release `1797036156462000`, live
+  markers verified). Awaiting QA Round 13.
 
 ### PC-115: Auto-naming produces wrong, self-contradictory names (M) — issue #180
 
@@ -1308,7 +1312,12 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Effort:** M.
 - **Status:** Filed 2026-12-11 (Round 12). Issue #180.
   Investigation complete the same day — cause proven from
-  code.
+  code. In Sprint 43 — **SHIPPED 2026-12-11** (measured
+  dominant color passed into every `describeItem` call;
+  server grounds the prompt and repairs a mismatched
+  leading color word; `describeItem` redeployed on
+  nodejs22; hosting release `1797036156462000`, live markers
+  verified). Awaiting QA Round 13.
 
 ### PC-116: Duplicate detection flags nearly every upload (M) — issue #181
 
@@ -1341,7 +1350,11 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Effort:** M.
 - **Status:** Filed 2026-12-11 (Round 12). Issue #181.
   Investigation complete the same day — cause proven from
-  code. Retest 2026-12-11 (Round 12): PASS — the Nov 25
+  code. In Sprint 43 — **SHIPPED 2026-12-11** (all three
+  duplicate detectors require primary color families to
+  agree; unknown on either side never blocks; hosting
+  release `1797036156462000`, live markers verified).
+  Awaiting QA Round 13. Retest 2026-12-11 (Round 12): PASS — the Nov 25
   outfit dialog shows the named "Photo missing" placeholder
   (large, with the outfit name beneath); the outfit card
   thumbnail shows the same small placeholder. No

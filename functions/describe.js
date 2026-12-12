@@ -19,7 +19,7 @@ const { GoogleGenAI } = require("@google/genai");
 // Errors for unexpected ones (bugs, misconfiguration).
 const { codedError } = require("./errors");
 // Canonical color vocabulary + brand grouping key (PC-8 follow-up).
-const { PALETTE_NAMES, canonicalName, brandKey } = require("./palette");
+const { PALETTE_NAMES, canonicalName, nearestFamily, brandKey } = require("./palette");
 const { capShortName } = require("./shortname");
 
 const CATEGORIES = ["Tops", "Bottoms", "Outerwear", "Shoes", "Accessories", "Other"];
@@ -82,9 +82,40 @@ function cleanString(value, maxLen) {
   return value.trim().slice(0, maxLen);
 }
 
+// Leading shade modifiers the model prepends to a color
+// ("dark brown", "light blue") — stripped before the canonical
+// lookup so "dark brown" matches the "brown" family.
+const COLOR_MODIFIERS = ["dark", "light", "deep", "pale", "bright"];
+
+// PC-115: the model's name can contradict the measured color
+// ("Dark brown" for a navy photo). The measured dominant color
+// (pixel analysis) is ground truth; the model's words are not.
+// If the name opens with a color word from another canonical
+// family, replace that word with the measured family name.
+// A name with no color word, or a matching one, is left alone.
+function repairNameColor(name, measuredFamily) {
+  if (typeof name !== "string" || !name.trim() || !measuredFamily) return name;
+  const words = name.trim().split(/\s+/);
+  // Try the first two words, then the first word, as a color —
+  // with an optional leading shade modifier stripped.
+  for (let n = 2; n >= 1; n--) {
+    const span = words.slice(0, n);
+    const start = span.length > 1 && COLOR_MODIFIERS.indexOf(span[0].toLowerCase()) !== -1 ? 1 : 0;
+    const canon = canonicalName(span.slice(start).join(" "));
+    if (!canon) continue;
+    if (canon === measuredFamily) return name;
+    const replacement = measuredFamily.charAt(0).toUpperCase() + measuredFamily.slice(1);
+    const fixed = words[0].charAt(0) === words[0].charAt(0).toUpperCase() ? replacement : measuredFamily;
+    return [fixed].concat(words.slice(n)).join(" ");
+  }
+  return name;
+}
+
 // Parse + validate the model's reply. Never throws: a bad reply degrades to
 // safe defaults, and the caller can check `identified` / the raw fields.
-function parseModelJson(text) {
+// measuredFamily (optional): the canonical name of the measured dominant
+// color — the name's color word is repaired to agree with it (PC-115).
+function parseModelJson(text, measuredFamily) {
   let obj = null;
   if (typeof text === "string") {
     const match = text.match(/\{[\s\S]*\}/);
@@ -126,12 +157,17 @@ function parseModelJson(text) {
   }
 
   const displayName = cleanString(obj.name, 60) || "Untitled item";
+  // PC-115: repair a mismatched leading color word in both the
+  // name and the card label, so neither can disagree with the
+  // stored (measured) color again.
+  const repairedName = repairNameColor(displayName, measuredFamily);
+  const rawShort = capShortName(obj.short_name);
   return {
-    name: displayName,
+    name: repairedName,
     // NAMING-1: the data-level card label. The model's short_name
     // wins; a missing or prose-y one is derived from the name by
     // the shared cap so a card can never render a clause again.
-    shortName: capShortName(obj.short_name) || capShortName(displayName),
+    shortName: rawShort ? repairNameColor(rawShort, measuredFamily) : capShortName(repairedName),
     description: cleanString(obj.description, 240),
     category: oneOf(obj.category, CATEGORIES, "Other"),
     colors,
@@ -180,11 +216,20 @@ function getClient() {
 
 // imageBuffer: Buffer of JPEG/PNG/WebP bytes. photoIds: optional array of
 // client photo identifiers (which photos were analyzed — hook for the
-// future multi-photo garment model). Returns the validated shape plus
-// analysis metadata (v2 raw cache).
-async function describeImage(imageBuffer, mimeType, photoIds, hooks) {
+// future multi-photo garment model). measuredHex (optional): the dominant
+// color hex from the client's pixel analysis — grounds the model's name
+// and is repaired against at parse time (PC-115). Returns the validated
+// shape plus analysis metadata (v2 raw cache).
+async function describeImage(imageBuffer, mimeType, photoIds, hooks, measuredHex) {
   const model = process.env.GEMINI_MODEL || MODEL_VERSION;
   const callStart = Date.now();
+  const measuredFamily = typeof measuredHex === "string" ? nearestFamily(measuredHex) : null;
+  // PC-115: ground the model in the measured dominant color so
+  // the name it picks starts from the color the photo actually
+  // has. The parse-time repair is the guarantee; this is the nudge.
+  const prompt = measuredFamily
+    ? PROMPT + "\n\nMEASURED COLOR: pixel analysis of this photo says the garment's dominant color is " + measuredFamily.toUpperCase() + ". If the name or short_name names a color, it must be that color."
+    : PROMPT;
   let response;
   try {
     const ai = getClient();
@@ -194,7 +239,7 @@ async function describeImage(imageBuffer, mimeType, photoIds, hooks) {
         {
           role: "user",
           parts: [
-            { text: PROMPT },
+            { text: prompt },
             {
               inlineData: {
                 mimeType: mimeType || "image/jpeg",
@@ -220,7 +265,7 @@ async function describeImage(imageBuffer, mimeType, photoIds, hooks) {
     logAiFailure("describeItem", response);
     throw codedError("AI_BAD_RESPONSE", "describeItem: model returned no text");
   }
-  const parsed = parseModelJson(response.text);
+  const parsed = parseModelJson(response.text, measuredFamily);
   parsed.modelVersion = model;
   parsed.analyzedAt = new Date().toISOString();
   parsed.photoIds = Array.isArray(photoIds)
@@ -249,4 +294,4 @@ function logAiFailure(label, response) {
   } catch (e) { /* logging must never throw */ }
 }
 
-module.exports = { describeImage, parseModelJson, getClient, logAiFailure, reportUsage, MODEL_VERSION, PROMPT, CATEGORIES, STYLE_TAGS };
+module.exports = { describeImage, parseModelJson, repairNameColor, getClient, logAiFailure, reportUsage, MODEL_VERSION, PROMPT, CATEGORIES, STYLE_TAGS };
