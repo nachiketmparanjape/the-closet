@@ -78,7 +78,7 @@ describe("askConfirm (shared in-app sheet)", () => {
     // the three wiring listeners. Run it against the fake document.
     const start = html.indexOf("// PC-90: one shared in-app confirm sheet.");
     assert.ok(start > -1, "askConfirm block missing");
-    const endMarker = 'document.getElementById("confirmClose").addEventListener("click", function () {\n        confirmPending = null;\n        closeOverlay(document.getElementById("confirmOverlay"));\n      });';
+    const endMarker = 'document.getElementById("confirmClose").addEventListener("click", function () {\n        var fn = confirmCancelPending; confirmPending = null; confirmCancelPending = null;\n        closeOverlay(document.getElementById("confirmOverlay"));\n        if (fn) fn();\n      });';
     const end = html.indexOf(endMarker, start);
     assert.ok(end > -1, "confirmClose wiring missing");
     const block = html.slice(start, end + endMarker.length);
@@ -125,6 +125,23 @@ describe("askConfirm (shared in-app sheet)", () => {
     els.confirmGo.click();
     assert.strictEqual(first, 0, "the replaced action ran");
     assert.strictEqual(second, 1);
+  });
+
+  // PC-116(b): the single-add submit guard releases on cancel.
+  it("Cancel and Close run onCancel; Go does not", () => {
+    const { els, askConfirm } = setup();
+    let confirmed = 0, cancelled = 0;
+    askConfirm({ title: "T", onConfirm: () => { confirmed++; }, onCancel: () => { cancelled++; } });
+    els.confirmCancel.click();
+    assert.strictEqual(confirmed, 0);
+    assert.strictEqual(cancelled, 1, "Cancel did not run onCancel");
+    askConfirm({ title: "T", onConfirm: () => { confirmed++; }, onCancel: () => { cancelled++; } });
+    els.confirmClose.click();
+    assert.strictEqual(cancelled, 2, "Close did not run onCancel");
+    askConfirm({ title: "T", onConfirm: () => { confirmed++; }, onCancel: () => { cancelled++; } });
+    els.confirmGo.click();
+    assert.strictEqual(confirmed, 1);
+    assert.strictEqual(cancelled, 2, "Go ran onCancel");
   });
 });
 

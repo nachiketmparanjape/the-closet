@@ -35,6 +35,9 @@ global.phashDistance = phashDistance;
 global.cosineSimilarity = cosineSimilarity;
 global.existingPHashes = existingPHashes;
 global.PHASH_THRESHOLD = 5;
+// PC-116(b): the finders log a color-suppressed match.
+const reportErrorCalls = [];
+global.reportError = function (where, err) { reportErrorCalls.push({ where: where, err: err }); };
 
 const NAVY = [{ name: "navy", family: "navy", primary: true }];
 const BROWN = [{ name: "brown", family: "brown", primary: true }];
@@ -167,5 +170,86 @@ describe("source pins", function () {
     assert.ok(/findEmbeddingDupe\(d\.renderEmbedding, itemId, colors\)/.test(html), "the embedding check must receive the colors");
     assert.ok(/requestPhotoRender\(docRef\.id, photos\[0\]\.storagePath, doc\.colors\)/.test(html), "the single-add call must pass doc.colors");
     assert.ok(/requestPhotoRender\(docRef\.id, storagePath, doc\.colors\)/.test(html), "the bulk call must pass doc.colors");
+  });
+});
+
+// PC-116(b): Round 14 — the same photo twice created a silent
+// duplicate. The single-add submit and the bulk guard relied on
+// the fire-and-forget selection-time stash; the add-photos flow
+// always hashed first. All three hash first now, failures are
+// reported instead of swallowed, and a color-suppressed match
+// is logged so a missing warning is diagnosable from data.
+describe("PC-116(b): hash first, then check", function () {
+  const SAME_HASH = "0000000000000000";
+  const ensurePhotoHashes = extractClientFn("ensurePhotoHashes", "files");
+
+  test("a file without a hash gets hashed and familied at the decision point", async function () {
+    global.loadImageFile = function () { return Promise.resolve({}); };
+    global.computePHash = function () { return SAME_HASH; };
+    global.dominantColor = function () { return "#112233"; };
+    global.window = { Palette: { nearestFamily: function () { return "navy"; } } };
+    const file = { type: "image/webp" };
+    await ensurePhotoHashes([file]);
+    assert.equal(file._phash, SAME_HASH);
+    assert.equal(file._colorFamily, "navy");
+  });
+
+  test("a file that already has a hash is left alone", async function () {
+    let loads = 0;
+    global.loadImageFile = function () { loads++; return Promise.resolve({}); };
+    const file = { type: "image/webp", _phash: SAME_HASH, _colorFamily: "navy" };
+    await ensurePhotoHashes([file]);
+    assert.equal(loads, 0);
+    assert.equal(file._phash, SAME_HASH);
+  });
+
+  test("a load failure is reported, not swallowed, and does not reject", async function () {
+    reportErrorCalls.length = 0;
+    global.loadImageFile = function () { return Promise.reject(new Error("unreadable")); };
+    const file = { type: "image/webp" };
+    await ensurePhotoHashes([file]);
+    assert.equal(file._phash, undefined);
+    assert.equal(reportErrorCalls.length, 1);
+    assert.equal(reportErrorCalls[0].where, "dupeHash");
+  });
+
+  test("a color-suppressed match is logged with both families and the distance", function () {
+    reportErrorCalls.length = 0;
+    global.allItems = [item("burgundy-tee", "Burgundy crew-neck t-shirt", [{ name: "burgundy", family: "burgundy", primary: true }], SAME_HASH, null)];
+    assert.equal(findPhotoDupe([{ _phash: SAME_HASH, _colorFamily: "navy" }]), null);
+    assert.equal(reportErrorCalls.length, 1);
+    assert.equal(reportErrorCalls[0].where, "dupeSuppressed");
+    assert.ok(/file=navy/.test(reportErrorCalls[0].err.message));
+    assert.ok(/existing=burgundy/.test(reportErrorCalls[0].err.message));
+    assert.ok(/distance=0/.test(reportErrorCalls[0].err.message));
+  });
+
+  test("a warning that fires logs no suppression", function () {
+    reportErrorCalls.length = 0;
+    global.allItems = [item("navy-tee", "Navy crew-neck t-shirt", NAVY, SAME_HASH, null)];
+    assert.ok(findPhotoDupe([{ _phash: SAME_HASH, _colorFamily: "navy" }]));
+    assert.equal(reportErrorCalls.length, 0);
+  });
+
+  test("the bulk guard logs its suppressions too", function () {
+    reportErrorCalls.length = 0;
+    global.allItems = [item("navy-tee", "Navy crew-neck t-shirt", NAVY, SAME_HASH, null)];
+    global.bulkJobs = [{ status: "queued", file: { _phash: SAME_HASH, _colorFamily: "red" } }];
+    assert.deepEqual(findQueuedDupes(), []);
+    assert.equal(reportErrorCalls.length, 1);
+    assert.equal(reportErrorCalls[0].where, "dupeSuppressed");
+  });
+
+  test("all three upload paths hash first, then check", function () {
+    assert.ok(/ensurePhotoHashes\(files\)\.then\(function \(\) \{\s*\n\s*var dupe = findPhotoDupe\(files\);/.test(html), "single-add submit must hash first");
+    assert.ok(/ensurePhotoHashes\(queued\.map\(function \(j\) \{ return j\.file; \}\)\)\.then/.test(html), "the bulk guard must hash first");
+    const addPhotos = html.match(/ensurePhotoHashes\(files\)\.then/g) || [];
+    assert.equal(addPhotos.length, 2, "single-add and add-photos both hash first");
+  });
+
+  test("the async submit cannot double-upload on a double-tap", function () {
+    assert.ok(/var uploadSubmitting = false;/.test(html), "the submit guard flag must exist");
+    assert.ok(/if \(uploadSubmitting\) return;/.test(html), "a second submit during hashing must be ignored");
+    assert.ok(/onCancel: function \(\) \{ uploadSubmitting = false; \}/.test(html), "cancelling the dupe dialog must release the guard");
   });
 });

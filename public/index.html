@@ -2642,25 +2642,29 @@
       // action. A second ask replaces the first (these flows are
       // sequential, so nothing is ever asked twice at once).
       var confirmPending = null;
+      var confirmCancelPending = null;
       function askConfirm(opts) {
         document.getElementById("confirmTitle").textContent = opts.title || "Are you sure?";
         document.getElementById("confirmBody").textContent = opts.body || "";
         document.getElementById("confirmGo").textContent = opts.confirmLabel || "Confirm";
         confirmPending = opts.onConfirm || null;
+        confirmCancelPending = opts.onCancel || null;
         openOverlay(document.getElementById("confirmOverlay"));
       }
       document.getElementById("confirmGo").addEventListener("click", function () {
-        var fn = confirmPending; confirmPending = null;
+        var fn = confirmPending; confirmPending = null; confirmCancelPending = null;
         closeOverlay(document.getElementById("confirmOverlay"));
         if (fn) fn();
       });
       document.getElementById("confirmCancel").addEventListener("click", function () {
-        confirmPending = null;
+        var fn = confirmCancelPending; confirmPending = null; confirmCancelPending = null;
         closeOverlay(document.getElementById("confirmOverlay"));
+        if (fn) fn();
       });
       document.getElementById("confirmClose").addEventListener("click", function () {
-        confirmPending = null;
+        var fn = confirmCancelPending; confirmPending = null; confirmCancelPending = null;
         closeOverlay(document.getElementById("confirmOverlay"));
+        if (fn) fn();
       });
 
       // One account per email: move a guest wardrobe into the account the
@@ -3734,17 +3738,7 @@
           if (["image/jpeg", "image/png", "image/webp"].indexOf(files[v].type) === -1) { showToast("Use JPEG, PNG, or WebP images."); return; }
         }
         // PC-19: hash first (async), then warn-don't-block before uploading.
-        Promise.all(files.map(function (file) {
-          return loadImageFile(file).then(function (img) {
-            try { file._phash = computePHash(img); } catch (e) {}
-            // PC-116: the file's dominant color family, for the
-            // duplicate check's color agreement.
-            try {
-              var hex = dominantColor(img);
-              file._colorFamily = (hex && window.Palette) ? window.Palette.nearestFamily(hex) : null;
-            } catch (e) {}
-          }).catch(function () {});
-        })).then(function () {
+        ensurePhotoHashes(files).then(function () {
           var dupe = findPhotoDupe(files);
           // PC-90: this runs in a file-input flow, with no button
           // to arm — the shared sheet asks the same question.
@@ -5321,7 +5315,8 @@
           var h = files[f]._phash;
           if (!h) continue;
           for (var i = 0; i < existing.length; i++) {
-            if (phashDistance(h, existing[i].hash) <= PHASH_THRESHOLD) {
+            var dist = phashDistance(h, existing[i].hash);
+            if (dist <= PHASH_THRESHOLD) {
               // PC-116: same shape is not the same piece — the
               // colors must agree too. Unknown on either side does
               // not block the proposal; keep scanning past a
@@ -5331,6 +5326,12 @@
               if (!fam || !efam || fam === efam) {
                 return { fileIndex: f, itemId: existing[i].itemId, itemName: existing[i].itemName };
               }
+              // PC-116(b): a suppressed match is a decision the
+              // user never sees — log it, so a warning that
+              // should have fired is diagnosable from data.
+              reportError("dupeSuppressed", new Error(
+                "phash match suppressed by color: file=" + fam +
+                " existing=" + efam + " distance=" + dist));
             }
           }
         }
@@ -5395,6 +5396,27 @@
             } catch (e) {}
           }).catch(function () {});
         });
+      }
+      // PC-116(b): hash first, then check. The duplicate decision
+      // must not depend on the selection-time stash having landed
+      // on the exact File objects a later handler re-reads — in
+      // Round 14 the same photo twice created a silent duplicate,
+      // and the stash's empty catches left no trace of why.
+      // Computes any missing hash/family now, at the decision
+      // point, and reports failures instead of swallowing them.
+      // (The add-photos flow always hashed first; single-add and
+      // bulk now follow the same rule.)
+      function ensurePhotoHashes(files) {
+        return Promise.all(files.map(function (file) {
+          if (file._phash || !file.type || file.type.indexOf("image/") !== 0) return null;
+          return loadImageFile(file).then(function (img) {
+            try { file._phash = computePHash(img); } catch (e) { reportError("dupeHash", e); }
+            try {
+              var hex = dominantColor(img);
+              file._colorFamily = (hex && window.Palette) ? window.Palette.nearestFamily(hex) : null;
+            } catch (e) {}
+          }).catch(function (err) { reportError("dupeHash", err); });
+        }));
       }
       function dominantColor(img) {
         var size = 48;
@@ -5599,8 +5621,12 @@
         img.src = url;
       }
 
+      // PC-116(b): the submit now hashes first (async) — guard
+      // against a double-tap double-uploading in that window.
+      var uploadSubmitting = false;
       uploadForm.addEventListener("submit", function (event) {
         event.preventDefault();
+        if (uploadSubmitting) return;
         if (!currentUser) { closeOverlay(uploadOverlay); beginAdd(); return; }
         var files = Array.prototype.slice.call(document.getElementById("photoInput").files, 0, MAX_PHOTOS);
         if (!files.length && pendingSingleFiles) files = pendingSingleFiles.slice(0, MAX_PHOTOS);
@@ -5611,20 +5637,27 @@
           if (["image/jpeg", "image/png", "image/webp"].indexOf(files[v].type) === -1) { showToast("Use JPEG, PNG, or WebP images."); return; }
         }
         // PC-19: warn, don't block — same photo (or a resized copy) already on file.
-        var dupe = findPhotoDupe(files);
-        // PC-90: this runs in a submit flow, with no button to
-        // arm — the shared sheet asks the same question, and the
-        // rest of the submit runs from proceedUpload.
-        if (dupe) {
-          askConfirm({
-            title: "Photo already on file?",
-            body: "This photo looks like one already on '" + dupe.itemName + "'. Upload it anyway?",
-            confirmLabel: "Upload anyway",
-            onConfirm: proceedUpload
-          });
-          return;
-        }
-        proceedUpload();
+        // PC-116(b): hash first (async), like the add-photos flow —
+        // the check must not depend on the selection-time stash
+        // having landed on the File objects re-read here.
+        uploadSubmitting = true;
+        ensurePhotoHashes(files).then(function () {
+          var dupe = findPhotoDupe(files);
+          // PC-90: this runs in a submit flow, with no button to
+          // arm — the shared sheet asks the same question, and the
+          // rest of the submit runs from proceedUpload.
+          if (dupe) {
+            askConfirm({
+              title: "Photo already on file?",
+              body: "This photo looks like one already on '" + dupe.itemName + "'. Upload it anyway?",
+              confirmLabel: "Upload anyway",
+              onConfirm: proceedUpload,
+              onCancel: function () { uploadSubmitting = false; }
+            });
+            return;
+          }
+          proceedUpload();
+        });
 
         function proceedUpload() {
         var docRef = db.collection("users").doc(currentUser.uid).collection("items").doc();
@@ -5643,6 +5676,7 @@
           cleanupUploads();
           progress.hidden = true;
           uploadSubmit.disabled = false;
+          uploadSubmitting = false;
           showToast(message);
         }
 
@@ -5697,6 +5731,7 @@
             bar.style.width = "0";
             progress.hidden = true;
             uploadSubmit.disabled = false;
+            uploadSubmitting = false;
             closeOverlay(uploadOverlay);
             showToast("Piece added to your wardrobe.");
             // PC-34 scope: first photo only (every surface shows photos[0]).
@@ -5708,6 +5743,7 @@
             cleanupUploads();
             progress.hidden = true;
             uploadSubmit.disabled = false;
+            uploadSubmitting = false;
             showToast(friendlyError(error));
           });
         }
@@ -5923,18 +5959,27 @@
         });
       }
 
+      var bulkKickPending = false;
       function bulkKick() {
-        if (bulkRunning) return;
-        var hasQueued = bulkJobs.some(function (j) { return j.status === "queued"; });
-        if (!hasQueued) return;
+        if (bulkRunning || bulkKickPending) return;
+        var queued = bulkJobs.filter(function (j) { return j.status === "queued"; });
+        if (!queued.length) return;
         // PC-19, reworked (founder UX report, 2026-10-21): the old
         // binary confirm forced all-or-nothing — add the duplicate
         // too, or cancel and reselect everything by hand. The
         // warning is now an in-sheet decision with a third path:
         // skip the duplicates and add the rest.
-        var dupes = findQueuedDupes();
-        if (dupes.length) { showBulkDupeBar(dupes); return; }
-        startBulkRun();
+        // PC-116(b): hash first, then check — same rule as
+        // single-add; the guard must not depend on the
+        // selection-time stash.
+        bulkKickPending = true;
+        ensurePhotoHashes(queued.map(function (j) { return j.file; })).then(function () {
+          bulkKickPending = false;
+          if (bulkRunning) return;
+          var dupes = findQueuedDupes();
+          if (dupes.length) { showBulkDupeBar(dupes); return; }
+          startBulkRun();
+        });
       }
 
       var pendingDupes = [];
@@ -5945,7 +5990,8 @@
         bulkJobs.forEach(function (job) {
           if (job.status !== "queued" || !job.file._phash) return;
           for (var i = 0; i < existing.length; i++) {
-            if (phashDistance(job.file._phash, existing[i].hash) <= PHASH_THRESHOLD) {
+            var dist = phashDistance(job.file._phash, existing[i].hash);
+            if (dist <= PHASH_THRESHOLD) {
               // PC-116: same shape is not the same piece — the
               // colors must agree too. Unknown on either side does
               // not block; keep scanning past a color mismatch.
@@ -5955,6 +6001,11 @@
                 out.push({ job: job, itemName: existing[i].itemName });
                 break;
               }
+              // PC-116(b): log the suppressed match — see
+              // findPhotoDupe.
+              reportError("dupeSuppressed", new Error(
+                "phash match suppressed by color: file=" + fam +
+                " existing=" + efam + " distance=" + dist));
             }
           }
         });

@@ -1428,9 +1428,14 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   FAIL: the same navy photo twice fires no warning
   either, creating a silent duplicate (only a post-hoc
   toast). Regression against Round 13, where (b) warned;
-  cause unproven from the pass — the Sprint 45 builder
-  verifies it from code. This card stays open carrying
-  the (b) half.
+  cause unproven from the pass. In Sprint 45 — **SHIPPED
+  2026-12-12** (hash-first at the decision point on all
+  three upload paths via `ensurePhotoHashes`; stash
+  failures reported instead of swallowed; a
+  color-suppressed match is logged as `dupeSuppressed`;
+  hosting release `1797105043312000`, live markers
+  verified). Awaiting QA Round 15. This card stays open
+  carrying the (b) half until the retest passes.
 
 ### PC-114: Typed name at upload is overridden by the AI label (M)
 
