@@ -1512,3 +1512,36 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   per file; a real duplicate still flags.
 - **Effort:** M.
 - **Status:** Filed 2026-12-11 (Round 12).
+
+### PC-118: Today worn banner stays stale after logging worn from the stylist sheet (S)
+
+- **Origin:** Weekly QA round, 2026-12-18, scope chat/stylist.
+  Round 16 (also parked as a P2 in Round 15, 2026-12-12;
+  reproduced again, so it files now). "Wore it today" on a
+  stylist pick logs the wear, but closing the stylist sheet
+  back onto Today still shows the previous wear ("Wednesday,
+  Nov 25 you wore: …"). The banner updates only after
+  navigating away and back (Wardrobe → Home).
+- **Problem:** proven from code (2026-12-18). The chat
+  wear-logging path (`logWearForOutfit`) and both its success
+  callbacks (outfit-card "Wore it today", worn-proposal
+  "Log as worn") re-render the chat and save the thread, but
+  never call `maybeRenderToday()`. Today re-renders only on
+  `switchView("today")` or a visibility change, so the wear
+  card (`renderTodayThread`) keeps its pre-log state while
+  the sheet was open over it. The Today pick's own "Wear
+  this" path updates the card immediately (Round 11), so the
+  two log-worn paths disagree.
+- **In scope:** after a successful chat wear log, refresh
+  Today the same way other mutations do (`maybeRenderToday()`
+  or equivalent), covering both the outfit-card and the
+  worn-proposal paths.
+- **Out of scope:** the wear card's design, truncation, or
+  rating flow; wear logging from Today or Outfits (already
+  refresh).
+- **Done looks like:** log a pick as worn in the stylist
+  sheet, close the sheet onto Today, and the banner reads
+  "Today you wore: <outfit>" with no navigation in between.
+- **Effort:** S.
+- **Status:** Filed 2026-12-18 (Round 16, P1). Awaiting a
+  planning walk.
