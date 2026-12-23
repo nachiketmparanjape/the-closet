@@ -9,8 +9,9 @@ Closet is an AI wardrobe stylist. It turns the clothes one person owns
 into a searchable photo catalog, then suggests outfits from those clothes
 only. Live app: https://closet-404e9.web.app
 
-Firebase project: `closet-404e9` (Blaze plan). Client: `public/index.html`
-(single-file vanilla JS). Backend: Cloud Functions in `functions/`
+Firebase project: `closet-404e9` (Blaze plan). Client:
+`public/index.html` (vanilla JS, most logic inline) plus small
+modules in `public/js/`. Backend: Cloud Functions in `functions/`
 (Node 22, 18 callables + 2 HTTP functions). Data: Firestore + Cloud
 Storage. Hosting deploys from `main` through GitHub Actions.
 
@@ -67,8 +68,12 @@ memory and not chat.
 - Write a failing test before fixing a bug. A bug fix means: a
   test that reproduces it, then the fix that makes it pass.
 - Run the full test suite before a deploy:
-  `node --test tests/` and `node --test functions/`.
+  `node --test 'tests/*.test.js'` and `node --test 'functions/*.test.js'`.
   A green suite is the entry ticket. It is not proof the app works.
+  Known issue, checked 2026-12-22: `functions/standardize-pipeline.test.js`
+  hangs and does not finish. Run the other function test files,
+  report the hang, and do not wait on it. Fixing it needs its
+  own card.
 - After any doc edit, run the doc-honesty checker:
   `node scripts/doc-honesty-check.js`
   It checks that backticked function names exist in the code, that
@@ -179,6 +184,65 @@ production data, even in a test.
   walks the full inventory first: backlog, studio inbox, open
   GitHub issues. Ideas go to the inbox, never straight into an
   active sprint.
+
+## Approval gates and working beside Bramble
+
+Bramble (the founder's Muse agent) also works in this repo.
+Two agents must never edit the same files at the same time.
+
+- Start every session with `git pull` and `git status`.
+  If the tree is dirty, stop and ask the founder whose work it is.
+- Work on one approved card at a time. Do not start a second card
+  in the same session without a new approval.
+- A card approval is not a push approval. Show the founder the
+  diff summary and the test results first. Push only after the
+  founder says yes in that session. A push to `main` deploys
+  Hosting to production.
+- The same gate covers function deploys, rules deploys, and any
+  change to live data. Ask first, in that session, every time.
+- Record finished work where Bramble can see it: the card leaves
+  `docs/BACKLOG.md`, `docs/SHIPPED.md` gains the entry, and the
+  commit message names the card. Chat history is not a record.
+- If Bramble and this file disagree, this file and the docs win.
+  Flag the disagreement to the founder.
+
+## Usage discipline on the Pro plan
+
+The founder runs Claude Code on the Claude Pro plan. Chat and
+Claude Code share one usage pool, with a five-hour window and a
+weekly cap. Spend it like it is scarce, because it is.
+
+- Default to Sonnet for routine cuts. Save Opus for hard design,
+  hard debugging, and final review of a risky change.
+- Read only the docs the card needs. Do not load every doc in
+  `docs/` into context at the start of a session.
+- Search the code before you read whole files. `public/index.html`
+  is very large. Read the lines you need, not the file.
+- One card per session. Start a fresh session for the next card
+  instead of carrying a long context forward.
+- Report usage honestly. If a task will burn a large share of
+  the window, say so before you start it.
+
+## Writing style
+
+Write in ASD-STE100 Simplified Technical English at about 80%
+compliance. Use short sentences. Put one thought in each
+sentence. Use the active voice. Use plain words. Skip filler.
+This rule covers reports, commit messages, and doc edits.
+Explain each design choice: why this choice, and what the
+other choices were.
+
+## First session checklist
+
+1. Clone the repo and run `git pull`. Confirm a clean tree.
+2. Read this file, then `docs/VISION.md` and `docs/BACKLOG.md`.
+3. Run `node --test 'tests/*.test.js'` and confirm the suite passes.
+4. Run `node scripts/doc-honesty-check.js`. Hard checks must pass.
+5. Report back: current sprint state, the top open cards, and
+   which card you propose first. Change no code in session one.
+6. Sign in to GitHub (`gh auth login`) and Firebase
+   (`firebase login`) only when a card needs a push or a deploy.
+   API keys stay in GCP Secret Manager. They never enter chat.
 
 ## If something is missing
 
