@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" id="themeColorMeta" content="#f2ebdb" />
-  <script>try{var __p=localStorage.getItem("closet.theme")||"system";var __d=__p==="dark"||(__p!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=__d?"dark":"light";if(__d)document.getElementById("themeColorMeta").setAttribute("content","#16120d");}catch(e){}</script>
+  <script>try{var __p=localStorage.getItem("closet.theme")||"system";var __d=__p==="dark"||(__p!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=__d?"dark":"light";if(__d)document.getElementById("themeColorMeta").setAttribute("content","#16120d");/* PC-77: first paint matches the settled layout — Today-home users never see the catalog hero flash, and a compact hero never reflows. Mirrors only; JS routing stays the source of truth. */if(localStorage.getItem("closetTodayHome")==="1")document.documentElement.classList.add("boot-today");if(localStorage.getItem("closetHeroCompact")==="1")document.documentElement.classList.add("boot-compact");}catch(e){}</script>
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -139,11 +139,17 @@
     .hero-copy p { grid-column: 1 / -1; margin: 0 0 14px; max-width: 420px; color: var(--muted); font-size: 16px; line-height: 1.65; }
     .hero-copy .primary { grid-column: 1 / -1; }
     /* Sprint 10 UX: once the wardrobe is non-empty the hero compacts to a
-       slim header — the full statement is for the empty state only. */
-    .hero.hero-compact { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; padding: 30px 0 10px; }
-    .hero.hero-compact h1 { font-size: clamp(26px, 4vw, 38px); max-width: none; }
-    .hero.hero-compact .hero-copy { padding-bottom: 0; flex: 0 1 430px; margin-left: auto; }
-    .hero.hero-compact .hero-copy p { display: none; }
+       slim header — the full statement is for the empty state only.
+       PC-77: .boot-compact (set pre-paint from a localStorage mirror)
+       shares these rules so the first paint is already compact. */
+    .hero.hero-compact, .boot-compact .hero { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; padding: 30px 0 10px; }
+    .hero.hero-compact h1, .boot-compact .hero h1 { font-size: clamp(26px, 4vw, 38px); max-width: none; }
+    .hero.hero-compact .hero-copy, .boot-compact .hero .hero-copy { padding-bottom: 0; flex: 0 1 430px; margin-left: auto; }
+    .hero.hero-compact .hero-copy p, .boot-compact .hero .hero-copy p { display: none; }
+    /* PC-77: Today-home users paint Today first — no catalog flash.
+       switchView removes .boot-today on the first route. */
+    .boot-today .hero, .boot-today #wardrobeView { display: none; }
+    .boot-today #todayView { display: block; }
     .primary { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; border: 1px solid var(--black); background: var(--black); color: var(--on-black); border-radius: var(--r-sm); padding: 0 19px; font-weight: 600; cursor: pointer; transition: background .18s ease, color .18s ease, border-color .18s ease; }
     .primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
     .primary:disabled { cursor: not-allowed; opacity: .48; }
@@ -289,7 +295,9 @@
        practice. Guarded by tests/layout-invariants. */
     .sheet, .modal { overflow-x: hidden; overflow-x: clip; }
     .chat-list { overflow-x: hidden; overflow-x: clip; }
-    .sheet-title { margin: 0; padding: 10px 14px 6px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+    /* PC-79: one title voice — sheets take the modal serif at a
+       smaller size; size carries the hierarchy, not a second style. */
+    .sheet-title { margin: 0; padding: 12px 14px 6px; font-family: "Closet Serif", serif; font-size: 19px; font-weight: 500; color: var(--ink); }
     /* Founder (2026-10-24): no Cancel text buttons anywhere — every
        window closes from an X in its top-right corner. Sheets put
        the title and the X on one head row. */
@@ -551,7 +559,12 @@
     .today-pick-photos { display: flex; gap: 10px; flex-wrap: wrap; }
     .today-pick-photos figure { margin: 0; width: 84px; }
     .today-pick-photos img { width: 84px; height: 105px; object-fit: cover; border-radius: var(--r-md); display: block; background: var(--paper-soft); }
-    .today-pick-photos figcaption { font-size: 11px; color: var(--muted); margin-top: 5px; line-height: 1.3; }
+    /* PC-80: captions hold one line — ragged two-line wraps made
+       the sample card (and real picks) look unfinished. */
+    .today-pick-photos figcaption { font-size: 11px; color: var(--muted); margin-top: 5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* PC-80: the sample stock photos go murky on the dark ground;
+       lift them a touch. Scoped to samples — user photos stay true. */
+    :root[data-theme="dark"] .today-sample-photos img { filter: brightness(1.14); }
     /* #135: a pick piece is a control — it opens that item's detail
        sheet. A missing piece is visibly unavailable, never a dead tap. */
     .today-pick-photos .today-piece { cursor: pointer; }
@@ -835,8 +848,10 @@
 
     .empty { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, .8fr) minmax(280px, 1.2fr); min-height: 360px; border: 1px solid var(--line); background: var(--paper); }
     .empty-art { display: grid; place-items: center; padding: 36px; background: var(--sage); color: var(--sage-ink); }
-    .hanger { width: min(220px, 76%); overflow: visible; }
-    .hanger path, .hanger line { fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
+    /* PC-78: the illustration must carry the panel — at hairline
+       weight it read as a blank block (audit round 2). */
+    .hanger { width: min(300px, 84%); overflow: visible; }
+    .hanger path, .hanger line { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
     .empty-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: clamp(34px, 6vw, 76px); }
     .empty-copy h3 { margin: 0 0 12px; font-family: "Closet Serif", serif; font-size: clamp(28px, 3.6vw, 46px); line-height: 1.05; font-weight: 500; letter-spacing: -.03em; }
     .empty-copy p { margin: 0 0 24px; color: var(--muted); line-height: 1.65; max-width: 430px; }
@@ -857,7 +872,7 @@
     .icon-button:hover { border-color: var(--ink); }
     /* G1: one SVG icon system — sizing for inline icons. */
     svg.ic { width: 18px; height: 18px; vertical-align: -3px; flex: none; }
-    svg.ic-sm { width: 15px; height: 15px; vertical-align: -2px; flex: none; }
+    svg.ic-sm { width: 15px; height: 15px; vertical-align: -3px; flex: none; }
     .ic-wrap { display: inline-flex; vertical-align: -3px; flex: none; }
     .ic-wrap svg { display: block; }
     .modal-body { padding: 26px; }
@@ -945,9 +960,9 @@
          got 30px where a guest got 18px. Now: 12px inside the
          hero, 16px around the utility band, 14px between
          search and chips, in BOTH hero states. */
-      .hero.hero-compact { display: grid; grid-template-columns: 1fr; align-items: start; gap: 12px; padding: 18px 0 16px; }
-      .hero.hero-compact h1 { font-size: clamp(27px, 8vw, 34px); line-height: 1.05; }
-      .hero.hero-compact .hero-copy { flex: none; margin-left: 0; }
+      .hero.hero-compact, .boot-compact .hero { display: grid; grid-template-columns: 1fr; align-items: start; gap: 12px; padding: 18px 0 16px; }
+      .hero.hero-compact h1, .boot-compact .hero h1 { font-size: clamp(27px, 8vw, 34px); line-height: 1.05; }
+      .hero.hero-compact .hero-copy, .boot-compact .hero .hero-copy { flex: none; margin-left: 0; }
       .utility { padding: 16px 0; gap: 14px; }
       .chip { padding-left: 10px; padding-right: 10px; }
       .gallery, .skeleton-grid { gap: 16px 10px; }
@@ -4942,7 +4957,13 @@
         }
         itemCount.textContent = itemsLoaded ? visible.length + (visible.length === 1 ? " piece" : " pieces") : "…";
         var hero = document.querySelector(".hero");
-        if (hero) { hero.classList.toggle("hero-compact", allItems.length > 0); }
+        if (hero) {
+          hero.classList.toggle("hero-compact", allItems.length > 0);
+          // PC-77: mirror for the pre-paint boot class, then let
+          // the live class own the state.
+          try { window.localStorage.setItem("closetHeroCompact", allItems.length > 0 ? "1" : "0"); } catch (e) {}
+          document.documentElement.classList.remove("boot-compact");
+        }
       }
 
       // PC-102 (Sprint 39): the snapshot listener is the only
@@ -11334,7 +11355,7 @@
         sample.appendChild(tag);
         sample.appendChild(shopCheckEl("p", "today-eyebrow", "A sample pick"));
         var photos = document.createElement("div");
-        photos.className = "today-pick-photos";
+        photos.className = "today-pick-photos today-sample-photos";
         // Captions describe what each Unsplash photo actually
         // shows (founder report 2026-10-29: the old labels —
         // "Olive field jacket", "Striped cotton tee" — did not
@@ -11506,6 +11527,8 @@
       document.getElementById("tabChat").addEventListener("click", function () { renderChatTodayStrip(); });
 
       function switchView(view) {
+        // PC-77: the pre-paint boot class hands over to real routing.
+        document.documentElement.classList.remove("boot-today");
         if (typeof noteTrail === "function") noteTrail("view " + view);
         feedbackView = view; // FB-1: record where feedback comes from
         document.querySelectorAll(".tab").forEach(function (t) {
