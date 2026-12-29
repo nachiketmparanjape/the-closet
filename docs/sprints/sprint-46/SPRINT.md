@@ -78,8 +78,9 @@
   closed superseded; PR #140 outfit-card half applied
   (`object-fit: contain`, PC-70 pin updated), #137 stays
   open for the founder phone check.
-- **Gate**: 852 client + 62 functions passing, 0 fail.
-  Pipeline suite: see Retest note.
+- **Gate**: 937 passing, 0 fail (852 client + 62 functions
+  + 23 pipeline). The pipeline suite is slow (~233s), not
+  hung — the AGENTS.md hang note can retire.
 - **Deployed**: hosting release 1798580947299000
   (2026-12-29T21:49:07Z), live markers verified.
 
