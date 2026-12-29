@@ -899,7 +899,9 @@
        rule sets height:56px, which silently defeats aspect-ratio and
        leaves the tiles as squashed 56px-tall strips (and ragged
        natural-aspect tiles on some engines). */
-    .outfit-card .outfit-thumb img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-sm); display: block; }
+    /* #137 (via PR #140): complete garment, no crop — contain on a
+       neutral ground, capped so desktop cards stay sane. */
+    .outfit-card .outfit-thumb img { width: 100%; height: auto; max-height: 180px; aspect-ratio: 1; object-fit: contain; background: var(--paper-soft); border-radius: var(--r-sm); display: block; }
     .outfit-card .outfit-thumb figcaption { font-size: 11px; color: var(--faint); margin-top: 4px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     .score-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
     .score-chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); }

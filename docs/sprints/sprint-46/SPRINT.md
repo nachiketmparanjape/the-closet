@@ -51,7 +51,37 @@
 
 ## Build results
 
-- _To be filled when the sprint is built._
+- **PC-118** (`d4732f9`): `maybeRenderToday()` inside
+  `logWearForOutfit`'s two success paths (fresh write +
+  already-logged guard). One place covers both chat callbacks.
+  3 tests.
+- **PC-119** (`d4732f9`): cause proven — #139 history was
+  Today-generation-only and defined repeat as top+bottom.
+  Fix: history loads for chat picks (trip/demo excluded),
+  saved outfits join the brief, `coreOutfitKey` (bottom+shoes)
+  joins the repeat definition, repair guarded against
+  iteration turns and explicit rewear asks, saved-combination
+  note appended to the reply deterministically. 11 tests;
+  one #139 test updated to the new repeat contract.
+- **PC-77–81** (`d318001`): pre-paint boot classes
+  (`boot-today`, `boot-compact`) from localStorage mirrors;
+  hanger illustration enlarged (300px, stroke 2.2); sheet
+  titles serif 19px; captions one line + sample-photo dark
+  lift; `ic-sm` baseline -3px. 8 pin tests.
+- **PC-99**: askStylist + 11 functions redeployed one per
+  foreground call. Fleet audit: 20 functions, zero retired
+  runtimes, no secret/config drift.
+- **Bookkeeping**: BACKLOG hygiene (PC-112–117 + duplicates
+  + PC-92 removed, UX-16 stale line removed, destination
+  drafts preserved as untriaged idea); #179/#180/#181 closed
+  verified; #168/#171 closed with dispositions; PR #133
+  closed superseded; PR #140 outfit-card half applied
+  (`object-fit: contain`, PC-70 pin updated), #137 stays
+  open for the founder phone check.
+- **Gate**: 852 client + 62 functions passing, 0 fail.
+  Pipeline suite: see Retest note.
+- **Deployed**: hosting release 1798580947299000
+  (2026-12-29T21:49:07Z), live markers verified.
 
 ## Retest
 

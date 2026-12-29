@@ -55,7 +55,9 @@ describe("PC-70c: uniform tiles", () => {
     assert.ok(m, "card img rule missing");
     assert.ok(m[0].includes("height: auto"), "height:auto missing — aspect-ratio will be defeated");
     assert.ok(m[0].includes("aspect-ratio: 1"), "square aspect missing");
-    assert.ok(m[0].includes("object-fit: cover"), "cover fit missing");
+    // #137 (Sprint 46, via PR #140): complete garment, no crop —
+    // contain replaced cover deliberately.
+    assert.ok(m[0].includes("object-fit: contain"), "contain fit missing — garment would crop");
   });
 
   it("card thumbs top-align so uneven captions do not shift tiles", () => {

@@ -53,6 +53,15 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Backfill AI descriptions for existing items:** run `describeItem` over
   the ~8+ pieces catalogued before PC-7 exists. Earns a card only if the
   founder wants the old pieces described too.
+- **Trip destination precision + suggestions** (Pooja Wattamwar, PR #133
+  drafts, preserved at Sprint 46 bookkeeping): `geocodeDestination`
+  requests `count=1` and takes `results[0]` — a broad name (Maui) becomes
+  one forecast point with no clarification, and the destination field
+  offers no suggestions to choose from. Two halves: (1) make the resolved
+  forecast location explicit and refinable before weather drives packing;
+  (2) type-ahead suggestions with region/country, explicit selection,
+  stale-response guard. Full drafts live in PR #133's diff
+  (`docs/issues/TRIP-DESTINATION-*.md`).
 
 ## Graduated ideas (left Ideas when they shipped — record only)
 
@@ -885,8 +894,6 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Status:** Filed 2026-11-21. In Sprint 32 — AUDITED
   2026-11-23 (built + deployed; awaiting founder phone
   verification). All rows verified. No fixes needed.
-- **Status:** Filed 2026-10-24. Competes at the next
-  planning walk; the Today instance is already fixed.
 
 ### PC-48: Activity + luggage-aware trip planning (M/L)
 
@@ -1051,7 +1058,8 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Done looks like:** first paint matches the settled layout; no hero
   flash on load.
 - **Effort:** S.
-- **Status:** Filed 2026-11-23.
+- **Status:** Filed 2026-11-23. Shipped Sprint 46 (2026-12-29);
+  founder phone check pending.
 
 ### PC-78: Empty-state card's blank sage-green panel (S)
 
@@ -1061,7 +1069,8 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Done looks like:** the panel carries an illustration, or the layout
   no longer reads as a missing image.
 - **Effort:** S.
-- **Status:** Filed 2026-11-23.
+- **Status:** Filed 2026-11-23. Shipped Sprint 46 (2026-12-29);
+  founder phone check pending.
 
 ### PC-79: Modal title style split (S)
 
@@ -1070,7 +1079,8 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   bottom sheets — pick one.
 - **Done looks like:** one title style across modals and bottom sheets.
 - **Effort:** S.
-- **Status:** Filed 2026-11-23.
+- **Status:** Filed 2026-11-23. Shipped Sprint 46 (2026-12-29);
+  founder phone check pending.
 
 ### PC-80: Sample pick card — murky photo, ragged labels (S)
 
@@ -1080,7 +1090,8 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Done looks like:** the photo reads in dark mode; labels sit on one
   line.
 - **Effort:** S.
-- **Status:** Filed 2026-11-23.
+- **Status:** Filed 2026-11-23. Shipped Sprint 46 (2026-12-29);
+  founder phone check pending.
 
 ### PC-81: "Start fresh" and "Set location" icons sit high (S)
 
@@ -1089,7 +1100,8 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   alignment).
 - **Done looks like:** both icons align with their text.
 - **Effort:** S.
-- **Status:** Filed 2026-11-23.
+- **Status:** Filed 2026-11-23. Shipped Sprint 46 (2026-12-29);
+  founder phone check pending.
 
 ### PC-89: Blocked intents return action cards, never bare refusals (M)
 
@@ -1109,25 +1121,6 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   act on; no bare "I can't do that" ends a thread.
 - **Effort:** M.
 - **Status:** Filed 2026-11-25 (Sprint 35 walk, alternate #1).
-
-### PC-92: Today keeps orphan cards for deleted items (S/M) — issue #157
-
-- **Origin:** Weekly QA Round 1, 2026-11-23, parked as P2-8.
-  Round 3 (Fri Nov 27) probes the Today area in depth.
-- **Problem:** a deleted QA trip and a deleted QA shop check
-  still showed on Today after deletion and reload — orphan
-  cards for things that no longer exist.
-- **In scope:** Today drops cards whose trip / shop check /
-  item no longer exists (or hides them until the source
-  returns).
-- **Done looks like:** deleting a trip or shop check removes
-  its Today card on the next render; no orphan cards.
-- **Effort:** S/M.
-- **Status:** Filed 2026-11-25 (Sprint 35 walk, alternate).
-  Tested 2026-11-25 (Round 3): PASSES — deleted the QA Test — Tahoe
-  trip; Today dropped its trip card immediately, still gone after
-  reload. No orphan cards. Close at the next planning walk unless
-  kept as regression cover.
 
 ### PC-99: Most Cloud Functions still run retired nodejs20 and cannot be updated (S/M) — issue #164
 
@@ -1156,362 +1149,9 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Done looks like:** the audit reports zero retired runtimes
   across the fleet.
 - **Effort:** S/M.
-- **Status:** Filed 2026-11-26 (PC-96 audit). Next planning walk.
-
-### PC-112: Today shows no weather label (S/M) — issue #177
-
-- **Origin:** QA Round 11 (2026-12-11, Friday weekly round,
-  scope Today). Home shows the greeting and the pick, but no
-  temperature, forecast, or conditions anywhere. Weather
-  exists only as a chip on trip detail.
-- **Problem:** DESIGN.md's Today anatomy specs "a serif
-  greeting (Display) + the weather label; then the pick", and
-  the core journey says "Open Today → the pick and the
-  weather show". Cause proven from the code
-  (2026-12-11): `renderToday()` creates the chip hidden
-  (`wchip.hidden = true`) and only unhides it when
-  `getWeatherSummary()` resolves a summary; that needs coords
-  from `getUserPosition()`. With no cached coords (24 h) and
-  geolocation unavailable or denied, it resolves null — the
-  cloud browser's permanent state, and the one lifetime ask
-  (`closet.locAsked.v1`) is consumed after the first prompt,
-  then never asked again. There is no fallback: no stored home
-  location, no default city, and no "Set location" affordance
-  on Today itself (the only door lives in the context sheet).
-  Caveat: the founder's phone state is unconfirmed — his
-  phone may have location granted. The phone check is still
-  open.
-- **In scope:** give Today a weather label in the no-location
-  state — a saved home location or default, a visible "Set
-  location" affordance on Today, or surfacing the denied
-  state — so the label the design specs is actually there.
-  The label must match the stylist's WX-1 weather context.
-- **Done looks like:** opening Today shows the weather label
-  (or a clear path to enable it) with no prior location
-  action in the browser.
-- **Effort:** S/M.
-- **Status:** Filed 2026-12-11 (Round 11). Issue #177.
-  Investigation complete the same day — cause proven from
-  code. In Sprint 42 — **SHIPPED 2026-12-11** (client only:
-  the chip becomes a tappable "Set location" door when no
-  location is available and shows the weather once the
-  location settles; 8 tests; hosting release
-  `1797029846899000`, live markers verified). Retest
-  2026-12-11 (Round 12): PASS — the chip reads "Set
-  location", visible and tappable. Caveat (parked P2):
-  tapping it in the cloud browser only yields the toast
-  "Couldn't get your location" — no manual-entry fallback
-  when geolocation is unavailable. VERIFIED. Retest 2026-12-11 (Round 12): PASS — the chip
-  reads "Set location", stays visible and tappable. A tap
-  yields only the toast "Couldn't get your location." (the
-  cloud browser blocks geolocation; no manual-entry fallback
-  is offered — parked as a P2 in the Round 12 report).
-
-### PC-113: Outfit dialog shows a broken "Outfit photo" image (S) — issue #178
-
-- **Origin:** QA Round 11 (2026-12-11). The Nov 25 outfit's
-  dialog ("Burgundy yellow + Brown corduroy") shows a broken
-  "Outfit photo" image twice, while the piece thumbnails in
-  the same dialog load fine.
-- **Problem:** proven from code + live data (2026-12-11).
-  `renderOutfitDetail()` renders `o.photoUrl` as an `<img>`
-  with no `onerror` fallback at all — unlike item photos,
-  which go through `showDisplayPhoto` and the PC-107
-  placeholder chain. The Nov 25 outfit's `photoUrl` is the
-  sweatshirt's deleted crop
-  (`outfit-photos/1795634499576-outfit-crop.jpg`) — the
-  Storage object is gone (PC-107 data loss; the URL returns
-  403, re-confirmed 2026-12-11). The outfit photo died with
-  the sweatshirt's files. The single render site is
-  `renderOutfitDetail()`; the "twice" is QA's observation
-  and the fallback fix covers it regardless. Note: re-adding
-  the sweatshirt photo does NOT repair this — the outfit
-  points at the old crop path, which a re-add will not
-  recreate.
-- **In scope:** give the outfit photo the same missing-photo
-  treatment as item photos (retry → named placeholder),
-  and/or re-derive the outfit photo from its pieces when the
-  stored URL is dead.
-- **Done looks like:** the Nov 25 outfit's dialog shows a
-  named placeholder (or the pieces) instead of a broken
-  image; no broken image anywhere an outfit photo is shown.
-- **Effort:** S.
-- **Status:** Filed 2026-12-11 (Round 11). Issue #178.
-  Investigation complete the same day — cause proven from
-  code + live data. In Sprint 42 — **SHIPPED 2026-12-11**
-  (client only: the outfit photo retries once, then shows
-  the named placeholder; 5 tests; hosting release
-  `1797029846899000`, live markers verified). The Nov 25
-  outfit's stored URL stays dead — the dialog now shows the
-  placeholder instead of a broken image. Retest 2026-12-11
-  (Round 12): PASS — the Nov 25 outfit dialog shows the
-  named "Photo missing" placeholder, and the outfit card
-  thumbnail shows the same. No broken-image icon in either
-  place. VERIFIED.
-
-### PC-114: Typed name at upload is overridden by the AI label (M) — issue #179
-
-- **Origin:** QA round, 2026-12-11 (Sprint 42), scope
-  capture. Round 12: "QA Navy Test Tee R12" was typed, but
-  the card caption AND the detail heading both show the AI
-  label "Navy crewneck tee". The typed name survives only
-  in the edit field, button/alt text, and search.
-- **Problem:** proven from code (2026-12-11). The
-  single-add save writes `name: <typed>` but `shortName:
-  ai.shortName || capShortName(<typed>)` — the AI label
-  wins whenever a suggestion exists. Every display surface
-  reads `item.shortName || item.name` (NAMING-1), so the
-  typed name never shows on a visible heading. Worse, the
-  later describeItem heal path overwrites BOTH `name` and
-  `shortName` from the AI unconditionally, so even the
-  stored typed name can be replaced. Bulk adds have no
-  typed name, so they keep AI names by design — no change
-  there.
-- **In scope:** at single-add save, the typed name wins for
-  the card label too (typed → shortName when the user typed
-  one); the heal path must not overwrite a user-set name.
-  A user-set marker (e.g. `nameSource`) is the honest way
-  to tell the heal what it may touch.
-- **Done looks like:** typing a name at upload shows that
-  name on the card caption and in the detail heading, and a
-  later AI heal does not replace it.
-- **Effort:** M.
-- **Status:** Filed 2026-12-11 (Round 12). Issue #179.
-  Investigation complete the same day — cause proven from
-  code. In Sprint 43 — **SHIPPED 2026-12-11** (typed name
-  wins for the card label at single-add save; `nameSource`
-  recorded on every save; the heal never overwrites a
-  user-set name; hosting release `1797036156462000`, live
-  markers verified). Retest 2026-12-11 (Round 13): PASS —
-  typed "QA R13 Typed Name" shows on the card caption, the
-  detail heading, and the edit field at once and after the
-  heal (~3 and ~6 min later); the AI label never overwrote
-  it.
-
-### PC-117: Dark-color detection collapses navy and red to black (M) — issue #192
-
-- **Origin:** QA round, 2026-12-11 (Sprint 43), scope
-  capture. Round 13 retest: a navy photo detected black
-  #112233 and a red photo detected black #221111, so the
-  grounded auto-name said "Black" for both (PC-115 retest
-  failure) and the color-agreement duplicate check agreed
-  (PC-116(a) false warning).
-- **Problem:** the Sprint 43 fixes (PC-115 name grounding,
-  PC-116 color agreement) both sit on top of the measured
-  color — and the measured color is wrong for dark colors.
-  Dark navy and dark red both collapse to the "black"
-  family, so every layer above the detection inherits the
-  error. Cause PROVEN from code + computation (2026-12-11,
-  Sprint 44 build): `dominantColor` is fine — it returns
-  genuine garment pixels. The collapse is in
-  `nearestFamily` (`functions/palette.js`): the OKLCH
-  distance lets lightness dominate, and the hue term is
-  weighted by the *minimum* chroma — black's chroma is
-  near zero, so the hue that distinguishes navy from black
-  is weighted away and black wins on lightness alone. Fix:
-  for a dark chromatic target (L < 0.35, C ≥ 0.02), take
-  the darkest chromatic palette entry within 45° of the
-  target's hue — a very dark blue is navy, a very dark red
-  is burgundy.
-- **In scope:** the measured color must distinguish dark
-  navy from black and dark red from black, so the grounded
-  name and the color-agreement check see the real color.
-  Fix in the detection layer, not in the name repair or
-  the duplicate gate.
-- **Done looks like:** a navy photo detects as navy (the
-  name says navy, not black); a red photo detects as a red
-  — burgundy for a very dark red, the correct shade name;
-  a red tee does not warn as a duplicate of a navy tee;
-  the same piece twice still warns.
-- **Effort:** M.
-- **Status:** Filed 2026-12-11 (Round 13). Issue #192.
-  In Sprint 44 — **SHIPPED 2026-12-11** (dark chromatic
-  targets take the darkest chromatic entry within 45° of
-  their hue: #112233 → navy, #221111 → burgundy;
-  `describeItem` redeployed, hosting release
-  `1797037796929000`, live markers verified). Retest
-  2026-12-11 (Round 14): PASS — navy photo named "Navy
-  crew-neck t-shirt" (detected navy #112233), red photo
-  named "Burgundy crew-neck t-shirt" (detected burgundy
-  #221111); neither said black.
-
-### PC-115: Auto-naming produces wrong, self-contradictory names (M) — issue #180
-
-- **Origin:** QA round, 2026-12-11 (Sprint 42), scope
-  capture. Round 12, two cases: a navy photo got the name
-  "Dark brown crew-neck tee" while its own color was navy
-  #112233 and its own description said "solid dark navy
-  blue"; a red tee was named "Brown crew-neck t-shirt".
-  Bulk adds keep these wrong names silently.
-- **Problem:** proven from code (2026-12-11). The name and
-  description both come from one Gemini response
-  (`functions/describe.js` prompt asks for name +
-  short_name + description), while the color comes from
-  pixel analysis (dominantHex via the upload palette) —
-  computed independently, with no consistency check
-  anywhere. The model itself produced the contradiction:
-  its name said "Dark brown" while its own description said
-  "solid dark navy blue".
-- **In scope:** ground the name in the measured color —
-  pass the measured dominant color into the naming call
-  and/or repair a mismatched color word server-side, so a
-  name can no longer contradict the item's own color and
-  description.
-- **Done looks like:** the auto-name's color word agrees
-  with the measured color and with the description on every
-  add, single and bulk.
-- **Effort:** M.
-- **Status:** Filed 2026-12-11 (Round 12). Issue #180.
-  Investigation complete the same day — cause proven from
-  code. In Sprint 43 — **SHIPPED 2026-12-11** (measured
-  dominant color passed into every `describeItem` call;
-  server grounds the prompt and repairs a mismatched
-  leading color word; `describeItem` redeployed on
-  nodejs22; hosting release `1797036156462000`, live markers
-  verified). Retest 2026-12-11 (Round 13): FAIL — the "Dark
-  brown"/"Brown" words are gone, but navy and red photos
-  are both still named "Black" (detected black #112233
-  navy, #221111 red). No self-contradiction — the name
-  agrees with its own detected color — but the detection
-  itself collapses dark navy and dark red to black. Root
-  cause filed as PC-117. Retest 2026-12-11 (Round 14,
-  through the PC-117 fix): PASS — both names agree with
-  their detected colors and descriptions (navy/navy;
-  burgundy/burgundy), and the color word is now correct
-  against the photo.
-
-### PC-116: Duplicate detection flags nearly every upload (M) — issue #181
-
-- **Origin:** QA round, 2026-12-11 (Sprint 42), scope
-  capture. Round 12: flagged every test upload, including
-  clearly different-colored items; the bulk guard flagged
-  both files as duplicates of a single item. Warning, not a
-  block — but it fires so often it adds friction to the core
-  capture journey.
-- **Problem:** proven from code (2026-12-11) — two
-  detectors, both color-blind. The single-add dialog is the
-  embedding detector (`findEmbeddingDupe`, cosine >= 0.85
-  on the cutout render embedding): same-category basics
-  (two crew-neck tees) score high regardless of color, and
-  the code comment already concedes similar-but-different
-  garments are indistinguishable at this threshold. The
-  bulk guard is the pHash detector
-  (`findQueuedDupes`): `computePHash` converts to
-  grayscale before hashing, so color is discarded entirely
-  — a red tee and a navy tee with similar shape/layout hash
-  the same.
-- **In scope:** the proposal must agree on color as well as
-  shape — a color-agreement requirement on the embedding
-  proposal, and/or a color-aware pHash for the bulk guard —
-  so the warning fires on likely-same pieces, not on every
-  plain tee.
-- **Done looks like:** uploading a clearly different-colored
-  piece shows no duplicate warning; uploading the same
-  piece twice still warns.
-- **Effort:** M.
-- **Status:** Filed 2026-12-11 (Round 12). Issue #181.
-  Investigation complete the same day — cause proven from
-  code. In Sprint 43 — **SHIPPED 2026-12-11** (all three
-  duplicate detectors require primary color families to
-  agree; unknown on either side never blocks; hosting
-  release `1797036156462000`, live markers verified).
-  Retest 2026-12-11 (Round 13): SPLIT — (a) FAIL: a clearly
-  red tee still fires the duplicate warning against a navy
-  tee ("PHOTO ALREADY ON FILE?"); (b) PASS: the same navy
-  photo twice still warns. Likely shared root cause with
-  PC-115 (both photos detect as black); filed as PC-117.
-  (Note: a Round 12 retest line that sat here described
-  PC-113's placeholder, not this card — removed in the
-  Round 13 closeout.) Retest 2026-12-11 (Round 14,
-  through the PC-117 fix): MIXED — (a) PASS: a red tee
-  uploaded while a navy tee exists fires no warning; (b)
-  FAIL: the same navy photo twice fires no warning
-  either, creating a silent duplicate (only a post-hoc
-  toast). Regression against Round 13, where (b) warned;
-  cause unproven from the pass. In Sprint 45 — **SHIPPED
-  2026-12-12** (hash-first at the decision point on all
-  three upload paths via `ensurePhotoHashes`; stash
-  failures reported instead of swallowed; a
-  color-suppressed match is logged as `dupeSuppressed`;
-  hosting release `1797105043312000`, live markers
-  verified). Retest 2026-12-12 (Round 15): PASS — (b)
-  the same navy photo twice fires "PHOTO ALREADY ON
-  FILE?" again; (a) the burgundy tee against the navy
-  tee stays quiet; the bulk guard flags the navy file.
-  Both halves verified.
-
-### PC-114: Typed name at upload is overridden by the AI label (M)
-
-- **Origin:** QA round, 2026-12-11 (Sprint 42), scope capture.
-  A name typed at upload ("QA Navy Test Tee R12") is
-  overridden on both visible headings: the wardrobe card
-  caption AND the item detail heading both show the AI label
-  ("Navy crewneck tee"). The typed name survives only in the
-  edit field, button/alt text, and search. Round 11's split
-  (card showed the typed name, detail showed the AI label)
-  has changed — now both show the AI label. Affects every
-  add.
-- **Problem:** the add flow asks for a name, then displays
-  a different one. The user cannot tell from the card or the
-  detail page which name the item actually carries, and
-  failure toasts name the piece by the AI label too.
-- **In scope:** the name the user types at upload becomes
-  the displayed name on the card and the detail heading; the
-  AI label is the fallback only when the user types nothing.
-- **Done looks like:** type a name at upload → the card and
-  the detail heading show that name; toasts name the piece by
-  the typed name.
-- **Effort:** M.
-- **Status:** Filed 2026-12-11 (Round 12).
-
-### PC-115: Auto-naming produces wrong, self-contradictory names (M)
-
-- **Origin:** QA round, 2026-12-11 (Sprint 42), scope capture.
-  A single large-photo add suggested "Dark brown crew-neck
-  tee" while its own Color was navy #112233 and its
-  description read "solid dark navy blue". A bulk add named
-  a hue-rotated red tee "Brown crew-neck t-shirt". Bulk adds
-  silently keep these wrong names; nothing flags the
-  contradiction between the name and the detected color.
-- **Problem:** the name is the piece's identity everywhere
-  (cards, headings, toasts, search). A wrong name that
-  contradicts the item's own color data misleads the user
-  and persists unless the user catches it by hand.
-- **In scope:** the suggested name must agree with the
-  detected color and description; a name/color contradiction
-  gets flagged or the name falls back to the color-derived
-  label.
-- **Done looks like:** a navy photo never gets a "brown"
-  name; a red photo never gets a "brown" name; bulk adds
-  surface wrong names for review instead of silently keeping
-  them.
-- **Effort:** M.
-- **Status:** Filed 2026-12-11 (Round 12).
-
-### PC-116: Duplicate detection flags nearly every upload (M)
-
-- **Origin:** QA round, 2026-12-11 (Sprint 42), scope capture.
-  Round 12 flagged every test upload, including clearly
-  different-colored items: the navy WebP flagged against
-  "Brown crew-neck t-shirt" (prior rounds: the White
-  crew-neck); the bulk guard flagged both files as
-  duplicates of a single item ("2 photos look like pieces
-  already in your wardrobe: 'QA Navy Test Tee R12', 'QA Navy
-  Test Tee R12'"). It is a warning, not a block ("Upload
-  anyway" / "Skip them"), but it fires so often it adds
-  friction to the core capture journey.
-- **Problem:** a warning that fires on nearly every upload
-  trains the user to dismiss it, so a real duplicate slips
-  through with the noise. The bulk guard naming one item
-  twice also misdescribes what matched.
-- **In scope:** tighten the match so clearly different
-  colors and shapes do not flag; the bulk guard must name
-  each match distinctly, one per file.
-- **Done looks like:** a navy tee does not flag against a
-  brown or white tee; the bulk guard lists distinct matches
-  per file; a real duplicate still flags.
-- **Effort:** M.
-- **Status:** Filed 2026-12-11 (Round 12).
+- **Status:** Filed 2026-11-26 (PC-96 audit). Shipped Sprint 46
+  (2026-12-29): last 11 functions redeployed; fleet audit reports
+  zero retired runtimes, no drift. Card leaves at the next walk.
 
 ### PC-118: Today worn banner stays stale after logging worn from the stylist sheet (S)
 
@@ -1543,8 +1183,8 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   sheet, close the sheet onto Today, and the banner reads
   "Today you wore: <outfit>" with no navigation in between.
 - **Effort:** S.
-- **Status:** Filed 2026-12-18 (Round 16, P1). Awaiting a
-  planning walk.
+- **Status:** Filed 2026-12-18 (Round 16, P1). Shipped Sprint 46
+  (2026-12-29); QA retest pending.
 
 ### PC-119: Stylist keeps repeating the same pants+shoes pairing (M)
 
@@ -1574,5 +1214,5 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   different days do not all share the same pants+shoes
   pairing; a pick that repeats a saved combination says so.
 - **Effort:** M.
-- **Status:** Filed 2026-12-25 (Round 17, P1). Awaiting a
-  planning walk.
+- **Status:** Filed 2026-12-25 (Round 17, P1). Shipped Sprint 46
+  (2026-12-29); QA retest pending.
