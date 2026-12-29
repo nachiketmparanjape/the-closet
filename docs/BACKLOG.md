@@ -1545,3 +1545,34 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
 - **Effort:** S.
 - **Status:** Filed 2026-12-18 (Round 16, P1). Awaiting a
   planning walk.
+
+### PC-119: Stylist keeps repeating the same pants+shoes pairing (M)
+
+- **Origin:** Weekly QA round, 2026-12-25, scope trips.
+  Round 17's smoke pick ("AUTUMNAL EASE": Olive green plaid
+  flannel shirt + Brown corduroy five-pocket pants + White
+  sneakers) repeats the Brown corduroy five-pocket pants +
+  White sneakers pairing for the fourth consecutive QA pick.
+  Round 16 (2026-12-18) parked this as a P2 — the same
+  pairing in three consecutive picks, one duplicating the
+  saved outfit "Espresso Cord" without the stylist noting
+  the repeat — with "monitor; one conversation is thin
+  evidence." A week later, in a fresh ask, it repeats again.
+- **Problem:** the stylist converges on one bottom+shoes
+  core and varies only the top. The wardrobe holds 72
+  pieces; picks that recycle the same core read as the
+  stylist not knowing the wardrobe, and a repeated saved
+  combination passes without comment.
+- **In scope:** recent-pick awareness in the stylist pick
+  path — penalize or rotate bottom/shoes pairings used in
+  the last few picks (and saved outfits) unless the user
+  asks to keep them; note it when a pick repeats a saved
+  outfit's combination.
+- **Out of scope:** the pick's scoring/confidence display;
+  trip packing outfit options; manual outfit building.
+- **Done looks like:** three consecutive casual asks on
+  different days do not all share the same pants+shoes
+  pairing; a pick that repeats a saved combination says so.
+- **Effort:** M.
+- **Status:** Filed 2026-12-25 (Round 17, P1). Awaiting a
+  planning walk.
