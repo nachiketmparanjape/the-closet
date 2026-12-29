@@ -78,12 +78,17 @@ describe("todayRepeatProblem (#139)", () => {
     assert.match(p, /exact outfit was worn/);
   });
 
-  it("shoes-only change is a repeat of the base; a different top is not", () => {
+  it("shoes-only change is a repeat of the base; a different top alone is a core repeat (PC-119)", () => {
     const h = historyWithCampus();
     const shoesOnly = todayRepeatProblem(["sw", "jn", "os"], h, ITEMS);
     assert.ok(shoesOnly, "shoes-only change passed as fresh");
     assert.match(shoesOnly, /top \+ bottom pair/);
-    assert.strictEqual(todayRepeatProblem(["at", "jn", "sn"], h, ITEMS), null);
+    // PC-119: same bottom + shoes under a different top is the
+    // convergence chat asks fell into — it is a repeat now.
+    const coreOnly = todayRepeatProblem(["at", "jn", "sn"], h, ITEMS);
+    assert.ok(coreOnly, "bottom + shoes core passed as fresh");
+    assert.match(coreOnly, /bottom \+ shoes/);
+    assert.strictEqual(todayRepeatProblem(["at", "jn", "os"], h, ITEMS), null);
     assert.strictEqual(todayRepeatProblem(["sw", "ab", "sn"], h, ITEMS), null);
   });
 
@@ -171,6 +176,9 @@ describe("loadTodayHistory (#139)", () => {
                 },
               };
             }
+            if (name2 === "outfits") {
+              return { orderBy: () => ({ limit: () => ({ get: async () => ({ docs: [] }) }) }) };
+            }
             return {
               doc: (date) => ({
                 get: async () => pickDocs[date] || { exists: false, data: () => ({}) },
@@ -235,7 +243,7 @@ describe("client Today generation (#139)", () => {
     const start = html.indexOf("function generateTodayPick(previousPick, reasonNote)");
     assert.ok(start > -1, "generateTodayPick missing");
     const body = html.slice(start, start + 4000);
-    assert.ok(body.includes("todayGeneration: true"), "no todayGeneration flag — history would load for chat too");
+    assert.ok(body.includes("todayGeneration: true"), "no todayGeneration flag — the repeat repair cannot tell a generation from an iteration");
     assert.ok(body.includes("todayWindow: todayHistoryWindow()"), "no local window sent");
     assert.ok(body.includes("Give me another option for today"), "Another has no explicit distinct-outfit intent");
   });

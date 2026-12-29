@@ -515,15 +515,36 @@ function baseOutfitKey(itemIds, items) {
   });
   return Array.from(new Set(core)).sort().join("|");
 }
-// #139: assemble the recent history a Today generation must not
-// repeat. wearEvents are the windowed wear records (articleIds
-// survive even if the saved outfit doc was deleted); dailyPicks
-// are the day's saved picks, oldest day first. Worn and suggested
-// stay distinct lists — a worn outfit outranks a merely suggested
-// one in the brief. Entries are { ids, key, baseKey, date, kind }.
-function assembleTodayHistory(wearEvents, dailyPicks) {
+// PC-119: the bottom + shoes core — the pairing the stylist
+// converged on across chat asks, varying only the top. A bottom
+// without shoes (or shoes alone) is not a pairing, so the key is
+// empty unless both slots are present.
+function coreOutfitKey(itemIds, items) {
+  if (!Array.isArray(itemIds)) return "";
+  const byId = new Map((items || []).map((it) => [it.id, it]));
+  const bottoms = [];
+  const shoes = [];
+  itemIds.forEach((id) => {
+    const c = (byId.get(id) || {}).category;
+    if (c === "Bottoms") bottoms.push(id);
+    if (c === "Shoes") shoes.push(id);
+  });
+  if (!bottoms.length || !shoes.length) return "";
+  return Array.from(new Set(bottoms.concat(shoes))).sort().join("|");
+}
+// #139: assemble the recent history a pick must not repeat.
+// wearEvents are the windowed wear records (articleIds survive
+// even if the saved outfit doc was deleted); dailyPicks are the
+// day's saved picks, oldest day first; savedOutfits are the
+// user's saved combinations, newest first (PC-119). Worn,
+// suggested, and saved stay distinct lists — a worn outfit
+// outranks a merely suggested one in the brief, and a saved
+// combination gets a note, not a repair. Entries are
+// { ids, key, baseKey, coreKey, date, kind } (saved adds name).
+function assembleTodayHistory(wearEvents, dailyPicks, savedOutfits) {
   const worn = [];
   const suggested = [];
+  const saved = [];
   const seenWorn = new Set();
   (Array.isArray(wearEvents) ? wearEvents : []).forEach((w) => {
     const ids = Array.isArray(w && w.articleIds) ? w.articleIds.filter(Boolean) : [];
@@ -531,7 +552,7 @@ function assembleTodayHistory(wearEvents, dailyPicks) {
     const key = canonicalOutfitKey(ids);
     if (!key || seenWorn.has(key)) return;
     seenWorn.add(key);
-    worn.push({ ids: Array.from(new Set(ids)).sort(), key: key, baseKey: "", date: w.date || null, kind: "worn" });
+    worn.push({ ids: Array.from(new Set(ids)).sort(), key: key, baseKey: "", coreKey: "", date: w.date || null, kind: "worn" });
   });
   const seenSuggested = new Set();
   (Array.isArray(dailyPicks) ? dailyPicks : []).forEach((day) => {
@@ -542,18 +563,34 @@ function assembleTodayHistory(wearEvents, dailyPicks) {
       const key = canonicalOutfitKey(ids);
       if (!key || seenSuggested.has(key)) return;
       seenSuggested.add(key);
-      suggested.push({ ids: Array.from(new Set(ids)).sort(), key: key, baseKey: "", date: day.date || null, kind: "suggested" });
+      suggested.push({ ids: Array.from(new Set(ids)).sort(), key: key, baseKey: "", coreKey: "", date: day.date || null, kind: "suggested" });
     });
   });
-  return { worn: worn, suggested: suggested };
+  const seenSaved = new Set();
+  (Array.isArray(savedOutfits) ? savedOutfits : []).forEach((o) => {
+    const ids = Array.isArray(o && o.itemIds) ? o.itemIds.filter(Boolean) : [];
+    if (ids.length < 2) return;
+    const key = canonicalOutfitKey(ids);
+    if (!key || seenSaved.has(key)) return;
+    seenSaved.add(key);
+    saved.push({
+      ids: Array.from(new Set(ids)).sort(), key: key, baseKey: "", coreKey: "",
+      date: null, kind: "saved",
+      name: cleanText((o && (o.name || o.shortName)) || "", 60) || null,
+    });
+  });
+  return { worn: worn, suggested: suggested, saved: saved };
 }
-// Fill a history's baseKeys once the wardrobe (with categories)
-// is known. Kept separate so assembleTodayHistory stays pure
-// over ids alone and testable without items.
+// Fill a history's base/core keys once the wardrobe (with
+// categories) is known. Kept separate so assembleTodayHistory
+// stays pure over ids alone and testable without items.
 function withBaseKeys(history, items) {
   if (!history) return history;
-  ["worn", "suggested"].forEach((list) => {
-    (history[list] || []).forEach((e) => { e.baseKey = baseOutfitKey(e.ids, items); });
+  ["worn", "suggested", "saved"].forEach((list) => {
+    (history[list] || []).forEach((e) => {
+      e.baseKey = baseOutfitKey(e.ids, items);
+      e.coreKey = coreOutfitKey(e.ids, items);
+    });
   });
   return history;
 }
@@ -569,13 +606,18 @@ function todayHasAlternative(items) {
 }
 // #139: the repeat problem — a repair trigger, not a rejection.
 // An exact repeat, or the same top + bottom with different shoes
-// or accessories, is a repeat when a different base exists. Null
-// when there is no history, no repeat, or no alternative.
+// or accessories, is a repeat when a different base exists.
+// PC-119 adds the bottom + shoes core: the same pairing under a
+// different top is the convergence chat asks fell into. Saved
+// combinations are not repaired away — they get a note
+// (savedCombinationNote). Null when there is no history, no
+// repeat, or no alternative.
 function todayRepeatProblem(mappedIds, history, items) {
   if (!history) return null;
   const key = canonicalOutfitKey(mappedIds);
   const baseKey = baseOutfitKey(mappedIds, items);
-  if (!key && !baseKey) return null;
+  const coreKey = coreOutfitKey(mappedIds, items);
+  if (!key && !baseKey && !coreKey) return null;
   if (!todayHasAlternative(items)) return null;
   const all = (history.worn || []).concat(history.suggested || []);
   for (const e of all) {
@@ -587,6 +629,24 @@ function todayRepeatProblem(mappedIds, history, items) {
     if (baseKey && e.baseKey && e.baseKey === baseKey) {
       return "this top + bottom pair was " + (e.kind === "worn" ? "worn" : "suggested") + " recently — changing only the shoes or accessories is not a new outfit; change at least one of the top or bottom";
     }
+  }
+  for (const e of all) {
+    if (coreKey && e.coreKey && e.coreKey === coreKey) {
+      return "this bottom + shoes pairing was " + (e.kind === "worn" ? "worn" : "suggested") + " recently — varying only the top is not variety; rotate at least one of the bottom or the shoes";
+    }
+  }
+  return null;
+}
+// PC-119: a pick that repeats a saved combination says so. The
+// note is deterministic — the server knows the saved outfits, so
+// it does not depend on the model noticing. Returns the saved
+// outfit's name, or null.
+function savedCombinationNote(mappedIds, history) {
+  if (!history || !Array.isArray(history.saved)) return null;
+  const key = canonicalOutfitKey(mappedIds);
+  if (!key) return null;
+  for (const e of history.saved) {
+    if (e.key === key) return e.name || "a saved outfit";
   }
   return null;
 }
@@ -619,12 +679,13 @@ function sanitizeTodayWindow(value, todayStr) {
   const first = dates.length ? dates[dates.length - 1] : todayStr;
   return { start: new Date(first + "T00:00:00Z"), end: new Date(todayStr + "T00:00:00Z") };
 }
-// #139: load the history for a Today generation from Firestore
+// #139: load the recent history for a pick from Firestore
 // (server-side, so it works across devices and after a local
 // clear). db is the Firestore handle (injected for tests).
 // Wear events come from the windowed query; daily picks from the
-// per-day docs. A failed read throws — the caller treats it as
-// degraded and generates without history.
+// per-day docs; saved outfits (PC-119) from the newest outfit
+// docs. A failed read throws — the caller treats it as degraded
+// and generates without history.
 async function loadTodayHistory(db, uid, todayStr, window) {
   const dates = lastNDates(todayStr, 7);
   const wearSnap = await db.collection("users").doc(uid).collection("wear_events")
@@ -645,7 +706,16 @@ async function loadTodayHistory(db, uid, todayStr, window) {
     const d = snap.data() || {};
     return { date: dates[i], picks: Array.isArray(d.picks) ? d.picks : [] };
   }).filter(Boolean);
-  return assembleTodayHistory(wearEvents, dailyPicks);
+  const outfitSnap = await db.collection("users").doc(uid).collection("outfits")
+    .orderBy("createdAt", "desc").limit(12).get();
+  const savedOutfits = outfitSnap.docs.map((d) => {
+    const o = d.data() || {};
+    return {
+      name: o.name || o.shortName || null,
+      itemIds: Array.isArray(o.itemIds) ? o.itemIds : [],
+    };
+  });
+  return assembleTodayHistory(wearEvents, dailyPicks, savedOutfits);
 }
 
 function parseScores(o) {
@@ -1289,10 +1359,11 @@ function buildStylistRequest(items, messages, styleProfile, previousPick, refere
     }
   }
   // #139: recent history — what the user already wore or was
-  // already shown this week. Worn outranks suggested. An entry
-  // with no surviving top or bottom is skipped: it cannot be
-  // named, and the model cannot return it.
-  if (todayHistory && ((todayHistory.worn && todayHistory.worn.length) || (todayHistory.suggested && todayHistory.suggested.length))) {
+  // already shown this week, plus saved combinations (PC-119).
+  // Worn outranks suggested. An entry with no surviving top or
+  // bottom is skipped: it cannot be named, and the model cannot
+  // return it.
+  if (todayHistory && ((todayHistory.worn && todayHistory.worn.length) || (todayHistory.suggested && todayHistory.suggested.length) || (todayHistory.saved && todayHistory.saved.length))) {
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const shortDate = (ds) => {
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ds || "");
@@ -1317,10 +1388,22 @@ function buildStylistRequest(items, messages, styleProfile, previousPick, refere
       }).filter(Boolean);
       if (handles.length) histLines.push("- Already suggested" + (shortDate(e.date) ? " (" + shortDate(e.date) + ")" : " this week") + ": " + handles.join(" + ") + ".");
     });
+    (todayHistory.saved || []).forEach((e) => {
+      const bk = e.baseKey || baseOutfitKey(e.ids, items);
+      if (!bk) return;
+      const handles = (e.ids || []).map((id) => {
+        const idx = items.findIndex((it) => it && it.id === id);
+        return idx === -1 ? null : "[i" + (idx + 1) + '] "' + cleanText(items[idx].name, 60) + '"';
+      }).filter(Boolean);
+      if (handles.length) {
+        histLines.push("- Saved outfit" + (e.name ? " \"" + e.name + "\"" : "") + ": " + handles.join(" + ") + ".");
+      }
+    });
     if (histLines.length) {
-      system += "\n\nRECENT HISTORY — outfits from the last 7 days. Do not repeat them when another suitable combination exists.\n" +
+      system += "\n\nRECENT HISTORY — outfits from the last 7 days and saved combinations. Do not repeat them when another suitable combination exists.\n" +
         histLines.join("\n") + "\n" +
         "- A repeat is the same top + bottom pair, even with different shoes or accessories — changing only the shoes or accessories is not a new outfit. Reusing individual pieces in a different combination is fine.\n" +
+        "- The same bottom + shoes pairing under a different top is also a repeat — rotate at least one of the bottom or the shoes.\n" +
         "- A new name, tagline, or item order does not make an outfit different.";
     }
   }
@@ -1785,7 +1868,7 @@ function toOutfitResult(raw, mapped) {
   };
 }
 
-async function askStylist(items, messages, styleProfile, previousPick, references, weatherContext, vibe, vibeProfile, tripContext, pins, today, hooks, todayPick, shopItem, mutedPinIds, attachCtx, steerCtx, refImages, photoVerdicts, demoWardrobe, rejectedOutfits, todayHistory) {
+async function askStylist(items, messages, styleProfile, previousPick, references, weatherContext, vibe, vibeProfile, tripContext, pins, today, hooks, todayPick, shopItem, mutedPinIds, attachCtx, steerCtx, refImages, photoVerdicts, demoWardrobe, rejectedOutfits, todayHistory, todayGeneration) {
   const todayStr = /^\d{4}-\d{2}-\d{2}$/.test(today || "")
     ? today
     : new Date().toISOString().slice(0, 10);
@@ -1884,11 +1967,19 @@ async function askStylist(items, messages, styleProfile, previousPick, reference
   const keepProblem = (parsed.outfit && mapped && !isMulti)
     ? iterationKeepProblem(mapped.map((m) => m.id), iterBase && iterBase.itemIds, lastUserText)
     : null;
-  // #139: the repeat check — a Today generation that returns a
-  // recently worn or suggested base is re-asked once, like the
-  // keep floor. If the repair still repeats, the best valid
-  // outfit stands (degraded event) rather than going text-only.
-  const repeatProblem = (parsed.outfit && mapped && !problem && !isMulti)
+  // #139: the repeat check — a pick that returns a recently worn
+  // or suggested base is re-asked once, like the keep floor. If
+  // the repair still repeats, the best valid outfit stands
+  // (degraded event) rather than going text-only. PC-119: the
+  // check covers chat picks too, with two guards — an iteration
+  // turn (swap/warmer on a pick) keeps its base on purpose, and
+  // an explicit rewear ask is the user's call. A Today
+  // generation or a fresh-start ask ("another option") is not an
+  // iteration, even though a previous pick rides along.
+  const repeatIntent = /\b(same outfit|same as|wear (it|that|this) again|rewear|repeat (that|it|the outfit))\b/i.test(lastUserText);
+  const freshIntent = /\b(another option|try again|something else|different outfit|start over|start fresh)\b/i.test(lastUserText);
+  const repeatRepairAllowed = !repeatIntent && (!iterBase || todayGeneration || freshIntent);
+  const repeatProblem = (parsed.outfit && mapped && !problem && !isMulti && repeatRepairAllowed)
     ? todayRepeatProblem(mapped.map((m) => m.id), todayHistory, items)
     : null;
   // PC-88: the repair below is for a single bad outfit only. A
@@ -1972,8 +2063,17 @@ async function askStylist(items, messages, styleProfile, previousPick, reference
     if (parsed.outfit) emitEvent(hooks, "rejection", "outfit_discarded", { problem: problem || "unmapped" });
     return { reply: parsed.reply, outfit: null, pinProposal: parsed.pinProposal || null, attachProposal: attachProposal, tripProposal: tripProposal, addProposal: addProposal, wornProposal: wornProposal, manifest: manifest };
   }
+  // PC-119: a pick that repeats a saved combination says so.
+  // Deterministic — the server loaded the saved outfits, so the
+  // note does not depend on the model noticing the repeat.
+  let reply = parsed.reply;
+  const savedName = savedCombinationNote(mapped.map((m) => m.id), todayHistory);
+  if (savedName && typeof reply === "string" && reply) {
+    reply = reply.replace(/\s+$/, "") +
+      "\n\nNote: this is the same combination as your saved outfit \"" + savedName + "\".";
+  }
   return {
-    reply: parsed.reply,
+    reply: reply,
     manifest: manifest,
     outfit: toOutfitResult(parsed.outfit, mapped),
     pinProposal: parsed.pinProposal || null,
@@ -1984,4 +2084,4 @@ async function askStylist(items, messages, styleProfile, previousPick, reference
   };
 }
 
-module.exports = { askStylist, buildStylistRequest, assembleContext, buildManifest, resolveIterBase, computeActivePins, PRECEDENCE, MAX_MESSAGES, parseStylistJson, sanitizeItems, sanitizeMessages, sanitizePreviousPick, sanitizeRejectedOutfits, sanitizeTodayPick, sanitizeShopItem, sanitizeReferences, sanitizeStyleProfile, sanitizeVibe, sanitizeVibeProfile, sanitizeWeatherContext, sanitizeTripContext, sanitizePins, sanitizePinProposal, sanitizeTripProposal, sanitizeRefImages, sanitizePhotoVerdicts, extractToolCall, extractToolCalls, mapUpdateTripPacking, mapSuggestTripOutfits, handleIndex, unwrapJsonReply, mapHandlesToIds, validateSlots, parseScores, iterationKeepProblem, canonicalOutfitKey, baseOutfitKey, assembleTodayHistory, withBaseKeys, todayHasAlternative, todayRepeatProblem, lastNDates, sanitizeTodayWindow, loadTodayHistory, confidenceFromScores, describeColors, itemLine, cleanText, RUBRIC_VERSION, SYSTEM, VIBE_TAGS };
+module.exports = { askStylist, buildStylistRequest, assembleContext, buildManifest, resolveIterBase, computeActivePins, PRECEDENCE, MAX_MESSAGES, parseStylistJson, sanitizeItems, sanitizeMessages, sanitizePreviousPick, sanitizeRejectedOutfits, sanitizeTodayPick, sanitizeShopItem, sanitizeReferences, sanitizeStyleProfile, sanitizeVibe, sanitizeVibeProfile, sanitizeWeatherContext, sanitizeTripContext, sanitizePins, sanitizePinProposal, sanitizeTripProposal, sanitizeRefImages, sanitizePhotoVerdicts, extractToolCall, extractToolCalls, mapUpdateTripPacking, mapSuggestTripOutfits, handleIndex, unwrapJsonReply, mapHandlesToIds, validateSlots, parseScores, iterationKeepProblem, canonicalOutfitKey, baseOutfitKey, coreOutfitKey, assembleTodayHistory, withBaseKeys, todayHasAlternative, todayRepeatProblem, savedCombinationNote, lastNDates, sanitizeTodayWindow, loadTodayHistory, confidenceFromScores, describeColors, itemLine, cleanText, RUBRIC_VERSION, SYSTEM, VIBE_TAGS };

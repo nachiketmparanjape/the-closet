@@ -320,15 +320,19 @@ exports.askStylist = onCall(
       // the model resolves relative dates against it, and pins expire
       // by it. Malformed → null (server falls back to its own clock).
       const today = /^\d{4}-\d{2}-\d{2}$/.test(data.today || "") ? data.today : null;
-      // #139: Today-generation history — the last 7 days of wear
-      // events + daily picks, read server-side so it works across
-      // devices and after a local clear. Best-effort like the vibe
-      // profile: a failed read never blocks the generation (the
-      // brief is absent and the repeat repair does not fire).
-      // Scoped to Today generations only — chat rewears and trip
-      // turns keep their own context rules.
+      // UX-14a: demo wardrobe — the client sends 10 sample pieces as
+      // the wardrobe, flagged so the brief says they are samples.
+      const demoWardrobe = data.demoWardrobe === true;
+      // #139 + PC-119: recent-history brief — the last 7 days of
+      // wear events + daily picks + saved outfits, read
+      // server-side so it works across devices and after a local
+      // clear. Best-effort like the vibe profile: a failed read
+      // never blocks the pick (the brief is absent and the repeat
+      // repair does not fire). Today generations and chat picks
+      // both get it; trip turns keep their own context rules and
+      // the demo wardrobe has no real history.
       let todayHistory = null;
-      if (data.todayGeneration === true && today) {
+      if (today && !tripContext && !demoWardrobe) {
         try {
           todayHistory = await loadTodayHistory(
             getFirestore(), uid, today, sanitizeTodayWindow(data.todayWindow, today));
@@ -371,10 +375,7 @@ exports.askStylist = onCall(
       // PC-67: photo-check verdicts from the client's garment
       // matcher (strict shape; grounds logged/unlogged claims).
       const photoVerdicts = sanitizePhotoVerdicts(data.photoVerdicts);
-      // UX-14a: demo wardrobe — the client sends 10 sample pieces as
-      // the wardrobe, flagged so the brief says they are samples.
-      const demoWardrobe = data.demoWardrobe === true;
-      const result = await askStylist(items, messages, styleProfile, previousPick, references, weatherContext, vibe, vibeProfile, tripContext, pins, today, stylistHooks, todayPick, shopItem, mutedPinIds, attachCtx, steerCtx, refImages, photoVerdicts, demoWardrobe, rejectedOutfits, todayHistory);
+      const result = await askStylist(items, messages, styleProfile, previousPick, references, weatherContext, vibe, vibeProfile, tripContext, pins, today, stylistHooks, todayPick, shopItem, mutedPinIds, attachCtx, steerCtx, refImages, photoVerdicts, demoWardrobe, rejectedOutfits, todayHistory, data.todayGeneration === true);
       await flushAiUsage(recordUsage, usageBase, aiTracker.calls, { ok: true });
       return finish("askStylist", correlationId, uid, start, result);
     } catch (err) {

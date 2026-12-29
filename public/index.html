@@ -9018,6 +9018,9 @@
           vibe: detectVibeTag(text),
           weatherContext: weatherContext,
           today: localTodayStr(),
+          // PC-119: the local history window rides chat calls too,
+          // so the recent-history brief bounds wears by local days.
+          todayWindow: todayHistoryWindow(),
           // PC-22: explicit @-references ride along as structured ids.
           // Outfit contents are resolved client-side (it already has them);
           // the server re-validates every id against the real wardrobe.
@@ -15560,6 +15563,10 @@
           guard.then(function (already) {
             if (already) {
               o.wornDate = localTodayStr();
+              // PC-118: Today sits under the stylist sheet with
+              // its pre-log render — refresh it here, in the one
+              // path both chat wear-log callbacks share.
+              maybeRenderToday();
               if (done) done(true);
               return;
             }
@@ -15578,6 +15585,7 @@
             }).then(function () {
               o.wornDate = localTodayStr();
               recordVibeSignal(vibeDeltasForItems(o.itemIds || [], 0.04));
+              maybeRenderToday(); // PC-118: see the guard path above
               if (done) done(true);
             }).catch(function (err) {
               showToast(friendlyError(err));
