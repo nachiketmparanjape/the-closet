@@ -86,4 +86,26 @@
 
 ## Retest
 
-- _To be filled by the QA round._
+QA Round 18, 2026-12-29 (1:50–1:54 PM PST, 3 min,
+sprint-triggered, cloud browser; replaces the Jan 1
+Friday round): **2 pass.**
+
+- **PC-118 — PASS.** Log a pick as worn in the stylist
+  sheet, close onto Today with no navigation, and the
+  banner reads "Today you wore: Timberline Lounge"
+  immediately. The stale-banner bug is fixed.
+- **PC-119 — PASS by the stated criterion.** Three fresh
+  casual asks did not all share the pants+shoes pairing
+  (Ask 2 broke it with Tan slim-fit pants). Variety is
+  still narrow (White sneakers 3/3, Brown corduroy 2/3),
+  and the saved-combination note path was not verified
+  (no repeat occurred).
+- 3 P2s parked: stale "Saved ✓" / "Worn today ✓" state
+  after deleting the wear entry and outfit; variety still
+  narrow; "Start fresh" buried behind the context bar.
+- Smoke passed; cleanup verified (72 pieces, 10 outfits,
+  0 trips; Nov 25 wear intact; Olive joggers untouched).
+  Full report:
+  `~/workspace/goals/one-man-studio-operating-system/hidden_files/qa-rounds/2026-12-29-round18.md`.
+- PC-77–81 phone-width visual checks remain founder phone
+  checks; nothing is "verified" until his phone does it.

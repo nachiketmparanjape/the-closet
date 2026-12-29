@@ -1184,7 +1184,10 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   "Today you wore: <outfit>" with no navigation in between.
 - **Effort:** S.
 - **Status:** Filed 2026-12-18 (Round 16, P1). Shipped Sprint 46
-  (2026-12-29); QA retest pending.
+  (2026-12-29). Retest 2026-12-29 (Round 18): PASS — log a
+  pick as worn in the stylist sheet, close onto Today with
+  no navigation, and the banner reads "Today you wore:
+  Timberline Lounge" immediately.
 
 ### PC-119: Stylist keeps repeating the same pants+shoes pairing (M)
 
@@ -1215,4 +1218,10 @@ Theme: the v1 core loop, complete. Full cards in `sprints/sprint-03/PLAN.md`.
   pairing; a pick that repeats a saved combination says so.
 - **Effort:** M.
 - **Status:** Filed 2026-12-25 (Round 17, P1). Shipped Sprint 46
-  (2026-12-29); QA retest pending.
+  (2026-12-29). Retest 2026-12-29 (Round 18): PASS by the
+  stated criterion — three fresh casual asks did not all
+  share the pants+shoes pairing (Ask 2 broke it with Tan
+  pants). Variety is still narrow (White sneakers 3/3,
+  Brown corduroy 2/3; parked P2), and the
+  saved-combination note path was not verified (no repeat
+  occurred).
